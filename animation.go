@@ -38,10 +38,10 @@ func (a *Animation) Run(dt float32) {
 		}
 
 		a.finished = true
-	}
-
-	if a.fn != nil {
-		a.fn(dt, rl.Normalize(a.currentSec, 0, a.maxSec))
+	} else {
+		if a.fn != nil {
+			a.fn(dt, rl.Normalize(a.currentSec, 0, a.maxSec))
+		}
 	}
 
 	a.currentSec += dt

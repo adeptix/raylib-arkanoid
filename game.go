@@ -13,11 +13,20 @@ const (
 	gScreenWidth  = 800
 	gScreenHeight = 600
 
-	topBarHeight = gScreenHeight / 12
+	topBarHeight = gScreenHeight/12 + 10
 
 	//gScreenWidth  = 1200
 	//gScreenHeight = 720
 )
+
+// todo:
+// - icons
+// - change text anim to text in the center of window (with fade)
+// - sounds
+// - gradient to the bricks
+// - bonuses (new game object + waits + icons + animations on icon)
+// - pause menu + controls hints (override esc button)
+// - levels
 
 var (
 	colorFireLight = rl.GetColor(0xffbf00ff)
@@ -43,6 +52,7 @@ type Game struct {
 	levelIdx        int
 	levels          []Level
 	hp              int
+	score           int
 	ball            *Ball
 	platform        *Platform
 	onPlatform      bool
@@ -64,6 +74,7 @@ type Game struct {
 	ballParticleWait       *Animation
 	ballParticleAnimations []*Animation
 	ballColorAnimation     *Animation
+	changeLevelWait        *Animation
 }
 
 type Level interface {
@@ -263,8 +274,7 @@ func (g *Game) handlePlay(dt float32) {
 
 	hadDestroyed := g.processDestroyedBricks(dt)
 	if hadDestroyed && g.noBricksLeft() {
-		g.setMessage("you win!")
-		g.setState(StateWin) // todo: for now // change lvl somehow
+		g.setState(StateChangeLevel)
 	}
 
 	g.runBallAnimations(dt)
@@ -347,6 +357,30 @@ func (g *Game) handleGameOver(dt float32) {
 func (g *Game) handleChangeLevel(dt float32) {
 	g.drawTopBar(dt)
 
+	if g.changeLevelWait == nil {
+		if g.levelIdx+1 >= len(g.levels) {
+			g.setMessage("YOU WIN")
+			g.setState(StateWin)
+		} else {
+			g.changeLevelWait = NewAnimation(func(dt float32, progress float32) {
+				nextLevelText := fmt.Sprintf("Next level in: %d", int(rl.Lerp(2.9, 0, progress)))
+				g.setMessage(nextLevelText)
+			}, 3).OnFinish(func() {
+				g.changeLevelWait = nil
+				g.removeMessage()
+
+				// todo: remove all effects, etc
+
+				g.levelIdx++
+				g.SetBricks(g.levels[g.levelIdx].Bricks())
+				g.onPlatform = true
+				g.setState(StatePlay)
+			})
+		}
+	} else {
+		g.changeLevelWait.Run(dt)
+	}
+
 	g.platform.Draw()
 
 	g.runBallAnimations(dt)
@@ -360,7 +394,7 @@ func (g *Game) handleChangeLevel(dt float32) {
 	// anims
 	g.runBombAnimations(dt)
 
-	g.drawTopBar(dt)
+	g.ball.Draw()
 }
 
 func (g *Game) movePlatform(dt float32) {
@@ -447,13 +481,25 @@ func (g *Game) SetBricks(bricks []*Brick) {
 	}
 }
 
+const (
+	levelFontSize = 18
+	hpFontSize    = 18
+	fontSize      = 18
+)
+
 func (g *Game) drawTopBar(dt float32) {
 	rl.DrawRectangle(0, 0, gScreenWidth, topBarHeight, rl.Gray)
 
-	levelText := fmt.Sprintf("Level %d: %s", g.levelIdx+1, g.levels[g.levelIdx].Name())
-	const levelTextSize = 22
+	// left text
+	const leftTextMargin = 8
+	leftTextX := 10.0
+	leftTextY := topBarHeight/2.0 - leftTextMargin/2.0 - levelFontSize
 
-	rl.DrawText(levelText, 20, topBarHeight/2-levelTextSize/2, levelTextSize, rl.Black)
+	levelText := fmt.Sprintf("Level %d: %s", g.levelIdx+1, g.levels[g.levelIdx].Name())
+	rl.DrawText(levelText, int32(leftTextX), int32(leftTextY), levelFontSize, rl.Black)
+
+	leftTextY += levelFontSize + leftTextMargin
+	rl.DrawText(fmt.Sprintf("Score: %d", g.score), int32(leftTextX), int32(leftTextY), levelFontSize, rl.Black)
 
 	const hpRad = 18
 	const hpLineW = 20
@@ -465,9 +511,9 @@ func (g *Game) drawTopBar(dt float32) {
 	rl.DrawRectangle(gScreenWidth-hpMargin-hpRad-hpLineH/2, topBarHeight/2-hpLineW/2, hpLineH, hpLineW, rl.Red)
 
 	hpText := fmt.Sprintf("%d", g.hp)
-	hpTextWidth := rl.MeasureText(hpText, 20)
+	hpTextWidth := rl.MeasureText(hpText, hpFontSize)
 
-	rl.DrawText(hpText, gScreenWidth-hpMargin-2*hpRad-10-hpTextWidth, topBarHeight/2-levelTextSize/2, levelTextSize, rl.Black)
+	rl.DrawText(hpText, gScreenWidth-hpMargin-2*hpRad-10-hpTextWidth, topBarHeight/2-levelFontSize/2, levelFontSize, rl.Black)
 
 	if g.message != "" && g.messageAnimation == nil {
 		msgTextWidth := rl.MeasureText(g.message, fontSize)
@@ -478,11 +524,6 @@ func (g *Game) drawTopBar(dt float32) {
 		g.messageAnimation.Run(dt)
 	}
 }
-
-const (
-	fontSize  = 22
-	animMaxPx = 12
-)
 
 func (g *Game) setMessage(msg string) {
 	g.message = msg
