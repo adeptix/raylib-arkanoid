@@ -4,7 +4,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
-type Bat struct {
+type Platform struct {
 	Pos       rl.Vector2
 	Size      rl.Vector2
 	Color     rl.Color
@@ -12,24 +12,24 @@ type Bat struct {
 	SpeedX    float32
 }
 
-func (b *Bat) MoveLeft(dt float32) {
-	b.Pos.X = rl.Clamp(b.Pos.X-b.SpeedX*dt, 0, screenWidth-b.Size.X)
+func (p *Platform) MoveLeft(dt float32) {
+	p.Pos.X = rl.Clamp(p.Pos.X-p.SpeedX*dt, 0, gScreenWidth-p.Size.X)
 }
 
-func (b *Bat) MoveRight(dt float32) {
-	b.Pos.X = rl.Clamp(b.Pos.X+b.SpeedX*dt, 0, screenWidth-b.Size.X)
+func (p *Platform) MoveRight(dt float32) {
+	p.Pos.X = rl.Clamp(p.Pos.X+p.SpeedX*dt, 0, gScreenWidth-p.Size.X)
 }
 
-func (b *Bat) Draw() {
+func (p *Platform) Draw() {
 	rl.DrawRectangleRounded(
-		rl.NewRectangle(b.Pos.X, b.Pos.Y, b.Size.X, b.Size.Y),
-		b.Roundness, 0,
-		b.Color,
+		p.Rect(),
+		p.Roundness, 0,
+		p.Color,
 	)
 }
 
-func (b *Bat) Rect() rl.Rectangle {
-	return rl.NewRectangle(b.Pos.X, b.Pos.Y, b.Size.X, b.Size.Y)
+func (p *Platform) Rect() rl.Rectangle {
+	return rl.NewRectangle(p.Pos.X, p.Pos.Y, p.Size.X, p.Size.Y)
 }
 
 type Ball struct {

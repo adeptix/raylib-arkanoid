@@ -50,10 +50,6 @@ func NewBrick(t BrickType) *Brick {
 }
 
 func (b *Brick) Draw() {
-	if b.HP <= 0 {
-		return
-	}
-
 	rec := b.Rect()
 	rl.DrawRectangleRec(rec, b.Color)
 
@@ -96,7 +92,7 @@ func BuildBrickLine(
 	alignment string,
 ) []*Brick {
 	result := make([]*Brick, 0, len(brickTypes))
-	tableWidth := float32(screenWidth)
+	tableWidth := float32(gScreenWidth)
 	currentTableWidth := float32(0)
 	sumBrickWidth := float32(0)
 	if alignment != "right" && alignment != "left" && alignment != "center" {

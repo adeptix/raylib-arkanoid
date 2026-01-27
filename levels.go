@@ -14,11 +14,11 @@ func (l *LevelOne) Name() string {
 func (l *LevelOne) Bricks() []*Brick {
 	const cols = 8
 
-	w := float32(screenWidth) / cols // 800 -> 8 * 100
+	w := float32(gScreenWidth) / cols // 800 -> 8 * 100
 	h := w / 1.6 / 2
 
 	margin := MX(w)
-	newLine := MXY(-screenWidth, h)
+	newLine := MXY(-gScreenWidth, h)
 
 	return BuildWithCommands(rl.NewVector2(w, h),
 		margin, Wood, margin, Wood, margin, Wood, margin, Wood, newLine,
@@ -38,11 +38,11 @@ func (l *LevelTwo) Name() string {
 func (l *LevelTwo) Bricks() []*Brick {
 	const cols = 8
 
-	w := float32(screenWidth) / cols
+	w := float32(gScreenWidth) / cols
 	h := w / 1.6 / 2
 
 	//margin := MX(w)
-	newLine := MXY(-screenWidth, h)
+	newLine := MXY(-gScreenWidth, h)
 
 	return BuildWithCommands(rl.NewVector2(w, h),
 		Glass, Glass, Glass, Glass, Glass, Glass, Glass, Glass, newLine,
@@ -61,10 +61,10 @@ func (l *LevelThree) Name() string {
 func (l *LevelThree) Bricks() []*Brick {
 	const cols = 8
 
-	w := float32(screenWidth) / cols
+	w := float32(gScreenWidth) / cols
 	h := w / 1.6 / 2
 
-	newLine := MXY(-screenWidth, h)
+	newLine := MXY(-gScreenWidth, h)
 
 	return BuildWithCommands(rl.NewVector2(w, h),
 		Bomb, Wood, Bomb, Wood, Bomb, Wood, Bomb, Wood, newLine,
