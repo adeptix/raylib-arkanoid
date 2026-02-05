@@ -28,15 +28,16 @@ type Brick struct {
 	Border       float32
 	CircleRadius float32
 	HP           int
+	Score        int
 }
 
 var typeToBrick = map[BrickType]Brick{
-	Glass: {Color: rl.GetColor(0xD8E4E9FF), Color2: rl.GetColor(0xA7C7CBFF), Border: 1, HP: 1},
-	Wood:  {Color: rl.GetColor(0x84240cFF), Color2: rl.White, Border: 1, HP: 1},
-	Stone: {Color: rl.GetColor(0xd9d7ddFF), Color2: rl.White, Border: 1, HP: 2},
-	Iron:  {Color: rl.GetColor(0x8c8c90FF), Color2: rl.White, Border: 1, HP: 3},
-	Steel: {Color: rl.GetColor(0x8c8c90FF), Color2: rl.GetColor(0x4d4d4fFF), Border: 2, HP: 4},
-	Bomb:  {Color: rl.GetColor(0xD8E4E9FF), Color2: rl.GetColor(0xDC143CFF), CircleRadius: 10, HP: 1},
+	Glass: {Color: rl.GetColor(0xD8E4E9FF), Color2: rl.GetColor(0xA7C7CBFF), Border: 1, HP: 1, Score: 10},
+	Wood:  {Color: rl.GetColor(0x84240cFF), Color2: rl.White, Border: 1, HP: 1, Score: 20},
+	Stone: {Color: rl.GetColor(0xd9d7ddFF), Color2: rl.White, Border: 1, HP: 2, Score: 30},
+	Iron:  {Color: rl.GetColor(0x8c8c90FF), Color2: rl.White, Border: 1, HP: 3, Score: 50},
+	Steel: {Color: rl.GetColor(0x8c8c90FF), Color2: rl.GetColor(0x4d4d4fFF), Border: 2, HP: 4, Score: 100},
+	Bomb:  {Color: rl.GetColor(0xD8E4E9FF), Color2: rl.GetColor(0xDC143CFF), CircleRadius: 10, HP: 1, Score: 200},
 }
 
 func NewBrick(t BrickType) *Brick {
