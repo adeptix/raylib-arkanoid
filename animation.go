@@ -1,7 +1,5 @@
 package main
 
-import rl "github.com/gen2brain/raylib-go/raylib"
-
 type Animation struct {
 	fn         func(dt float32, progress float32) // progress = 0..1
 	finishFn   func()
@@ -33,22 +31,25 @@ func (a *Animation) Run(dt float32) {
 	}
 
 	if a.currentSec >= a.maxSec {
+		a.finished = true
+
 		if a.finishFn != nil {
 			a.finishFn()
 		}
-
-		a.finished = true
 	} else {
 		if a.fn != nil {
-			a.fn(dt, rl.Normalize(a.currentSec, 0, a.maxSec))
+			a.fn(dt, a.Progress())
 		}
 	}
 
 	a.currentSec += dt
 }
 
-// TryRun return false if finished
-func (a *Animation) TryRun(dt float32) bool {
-	a.Run(dt)
-	return !a.IsFinished()
+func (a *Animation) Progress() float32 {
+	return a.currentSec / a.maxSec
+}
+
+func (a *Animation) Restart() {
+	a.finished = false
+	a.currentSec = 0
 }

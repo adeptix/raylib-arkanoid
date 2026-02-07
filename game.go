@@ -9,32 +9,16 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
-const (
-	gScreenWidth  = 800
-	gScreenHeight = 600
-	//gScreenWidth  = 1200
-	//gScreenHeight = 720
-
-	topBarHeight = gScreenHeight/12 + 10
-	pauseKey     = rl.KeyEscape
-)
-
 // todo:
-// - icons
-// - change text anim to text in the center of window (with fade)
 // - sounds
-// - gradient to the bricks
-// - bonuses (new game object + waits + icons + animations on icon)
 // - levels
 
-var (
-	colorFireLight = rl.GetColor(0xffbf00ff)
-	colorFire2     = rl.GetColor(0xffa500ff)
-	colorFire3     = rl.GetColor(0xff8000ff)
-	colorFire4     = rl.GetColor(0xff4000ff)
-
-	colorsFire = []color.RGBA{colorFireLight, colorFire2, colorFire3, colorFire4}
-)
+// туду фиксы
+// мерцание у fireball
+// коллизия с bricks (шар ставится в чуть смещенную позицию)
+// оформление bonus (добавить round angle)
+// оформление bonus view (progress rectangle)
+// реализация всех бонусов
 
 type State int
 
@@ -59,18 +43,12 @@ type Game struct {
 	onPlatform      bool
 	bricks          []*Brick
 	destroyedBricks []*Brick
+	fallingBonuses  []*Bonus
+	activeBonuses   []*BonusView
 
-	// effects
-	efShieldBottom   bool
-	efGun            bool
-	efFireball       bool
-	efPlatformBoost  bool
-	efPlatformSlow   bool
-	efPlatformSticky bool
-
-	centerMessage          string
-	centerMessageColor     color.RGBA
-	centerMessageAnimation *Animation
+	centerMessage      string
+	centerMessageColor color.RGBA
+	tempCenterMessages []*Animation
 
 	bombAnimations         []*Animation
 	ballParticleWait       *Animation
@@ -85,88 +63,75 @@ type Level interface {
 	Bricks() []*Brick
 }
 
+// rl.InitWindow is required
 func NewGame(levels []Level) *Game {
-	const batW = 160
-	const batH = 20
-	const batBottomMargin = batH * 2
+	LoadBonuses()
 
-	pl := &Platform{
-		Pos:       rl.NewVector2(gScreenWidth/2-batW/2, gScreenHeight-batBottomMargin-batH),
-		Size:      rl.NewVector2(batW, batH),
-		Color:     rl.DarkGreen,
-		Roundness: 0.5,
-		SpeedX:    400,
-	}
-
-	const ballR = 10
-
-	ball := &Ball{
-		Radius:      ballR,
-		Color:       rl.RayWhite,
-		BorderColor: rl.Black,
-		Velocity:    rl.NewVector2(0, 0),
-	}
-
-	return &Game{
-		ball:     ball,
-		platform: pl,
+	g := &Game{
+		ball:     NewBall(),
+		platform: NewPlatform(),
 		levels:   levels,
 	}
-}
 
-func (g *Game) SetLevelIdx(levelIdx int) {
-	g.levelIdx = levelIdx
-}
-
-func (g *Game) SetStartHp(hp int) {
-	g.hp = hp
-}
-
-func (g *Game) Run() {
-	g.changeLevel(g.levelIdx, true)
+	g.ChangeLevel(g.levelIdx, true)
 	g.setState(StatePlay)
 
-	rl.InitWindow(gScreenWidth, gScreenHeight, "Arkanoid")
-	defer rl.CloseWindow()
+	return g
+}
 
-	// load assets
-	//g.assets.testTexture = loadTexture2D("localtest/test.png", 200, 100)
-	//defer rl.UnloadTexture(g.assets.testTexture)
+func (g *Game) ChangeLevel(levelIdx int, resetHPAndScore bool) {
+	g.levelIdx = levelIdx
+	g.bricks = g.levels[levelIdx].Bricks()
 
-	rl.SetTargetFPS(60)
-	rl.SetExitKey(rl.KeyRightBracket)
+	for _, br := range g.bricks {
+		br.Pos.Y += topBarHeight // shift all bricks down
+	}
 
-	for !rl.WindowShouldClose() {
-		rl.BeginDrawing()
-		rl.ClearBackground(rl.White)
+	g.centerMessage = ""
+	g.centerMessageColor = color.RGBA{}
+	g.tempCenterMessages = nil
+	g.comboMultiplier = 1
+	g.currentCombo = 0
+	g.comboWait = nil
+	g.destroyedBricks = nil
+	g.fallingBonuses = nil
+	g.activeBonuses = nil
 
-		dt := rl.GetFrameTime()
+	g.bombAnimations = nil
+	g.ballParticleWait = nil
+	g.ballParticleAnimations = nil
+	g.ballColorAnimation = nil
+	g.changeLevelWait = nil
 
-		switch g.state {
-		case StatePlay:
-			g.handlePlay(dt)
-		case StatePause:
-			g.handlePause(dt)
-		case StateWin:
-			g.handleWin(dt)
-		case StateGameOver:
-			g.handleGameOver(dt)
-		case StateChangeLevel:
-			g.handleChangeLevel(dt)
-		}
+	if resetHPAndScore {
+		g.hp = 3
+		g.score = 0
+	}
 
-		rl.EndDrawing()
+	g.onPlatform = true
+}
+
+func (g *Game) Update(dt float32) {
+	rl.ClearBackground(rl.White)
+
+	switch g.state {
+	case StatePlay:
+		g.handlePlay(dt)
+	case StatePause:
+		g.handlePause(dt)
+	case StateWin:
+		g.handleWin(dt)
+	case StateGameOver:
+		g.handleGameOver(dt)
+	case StateChangeLevel:
+		g.handleChangeLevel(dt)
 	}
 }
 
 func (g *Game) handlePlay(dt float32) {
-	g.movePlatform(dt)
+	g.platform.Update(dt)
 	g.platform.Draw()
 	onPlatform := g.onPlatform
-
-	if rl.IsKeyPressed(pauseKey) {
-		g.setState(StatePause)
-	}
 
 	if onPlatform {
 		g.ball.Pos = g.startBallPos() //todo: sticky ef
@@ -177,14 +142,20 @@ func (g *Game) handlePlay(dt float32) {
 		}
 	}
 
-	vel := g.ball.Velocity
-	pos := g.ball.Pos
+	if rl.IsKeyPressed(pauseKey) {
+		g.setState(StatePause)
+	}
 
 	if !onPlatform {
+		g.ball.Update(dt)
+
+		vel := g.ball.Velocity
+		pos := g.ball.Pos
+
 		minX := g.ball.Radius
-		maxX := gScreenWidth - g.ball.Radius
+		maxX := screenWidth - g.ball.Radius
 		minY := topBarHeight + g.ball.Radius
-		maxY := gScreenHeight - g.ball.Radius
+		maxY := screenHeight - g.ball.Radius
 
 		// walls
 		if pos.X < minX {
@@ -198,12 +169,12 @@ func (g *Game) handlePlay(dt float32) {
 		if pos.Y < minY {
 			vel.Y *= -1
 			pos.Y = minY
-		} else if pos.Y > maxY && g.efShieldBottom {
+		} else if pos.Y > maxY && g.isBonusActive(BonusBallShield) {
 			vel.Y *= -1
 			pos.Y = maxY
 		}
 
-		if pos.Y > gScreenHeight+g.ball.Radius+10 {
+		if pos.Y > screenHeight+g.ball.Radius+10 {
 			if g.hp <= 1 {
 				g.hp--
 				vel = rl.Vector2{}
@@ -214,22 +185,22 @@ func (g *Game) handlePlay(dt float32) {
 				g.currentCombo = 0
 				vel = rl.Vector2{}
 				g.onPlatform = true
-				g.setCenterMessage("-1 HP", rl.Red, 2)
+				g.setCenterMessageTemp("-1 HP", colorOxidizedIron, 2)
 			}
 		}
 
-		rect := g.platform.Rect()
+		plRect := g.platform.Rect()
 
-		side := collisionSideCircleRect(pos, g.ball.Radius, rect)
+		side := collisionSideCircleRect(pos, g.ball.Radius, plRect)
 		switch side {
 		case Left:
-			pos.X = rect.X - g.ball.Radius
+			pos.X = plRect.X - g.ball.Radius
 		case Right:
-			pos.X = rect.X + rect.Width + g.ball.Radius
+			pos.X = plRect.X + plRect.Width + g.ball.Radius
 		case Top:
-			pos.Y = rect.Y - g.ball.Radius
+			pos.Y = plRect.Y - g.ball.Radius
 		case Bottom:
-			pos.Y = rect.Y + rect.Height + g.ball.Radius
+			pos.Y = plRect.Y + plRect.Height + g.ball.Radius
 		}
 
 		if side != None {
@@ -243,35 +214,37 @@ func (g *Game) handlePlay(dt float32) {
 			}
 
 			const depth = 0
-			rect = br.Rect()
+			brRect := br.Rect()
 			radiusForCol := g.ball.Radius - depth
-			noDeflect := g.efFireball
+			noDeflect := g.isBonusActive(BonusBallFire) || br.Type == BGlass
 
-			side = collisionSideCircleRect(pos, radiusForCol, rect)
+			side = collisionSideCircleRect(pos, radiusForCol, brRect)
 			if !noDeflect {
 				switch side {
 				case Left:
 					vel.X *= -1
-					pos.X = rect.X - radiusForCol
+					pos.X = brRect.X - radiusForCol
 				case Right:
 					vel.X *= -1
-					pos.X = rect.X + rect.Width + radiusForCol
+					pos.X = brRect.X + brRect.Width + radiusForCol
 				case Top:
 					vel.Y *= -1
-					pos.Y = rect.Y - radiusForCol
+					pos.Y = brRect.Y - radiusForCol
 				case Bottom:
 					vel.Y *= -1
-					pos.Y = rect.Y + rect.Height + radiusForCol
+					pos.Y = brRect.Y + brRect.Height + radiusForCol
 				}
 			}
 
 			if side != None {
-				g.hitBrick(br, true, 1)
+				damage := 1
+				if g.isBonusActive(BonusBallFire) {
+					damage = 5
+				}
+
+				g.hitBrick(br, damage)
 			}
 		}
-
-		pos.X += vel.X * dt
-		pos.Y += vel.Y * dt
 
 		g.ball.Pos = pos
 		g.ball.Velocity = vel
@@ -289,17 +262,35 @@ func (g *Game) handlePlay(dt float32) {
 	for _, br := range g.bricks {
 		if br.HP > 0 {
 			br.Draw()
+			br.Update(dt)
 		}
 	}
 
-	g.runBombAnimations(dt)
+	var newFallingBonuses []*Bonus
+	for _, bonus := range g.fallingBonuses {
+		bonus.Draw()
+		bonus.Update(dt)
 
-	//rl.DrawTexture(g.assets.testTexture, gScreenWidth/2 - g.assets.testTexture.Width/2, gScreenHeight/2 - g.assets.testTexture.Height/2, rl.White)
+		if bonus.Pos.Y > screenHeight {
+			continue
+		}
+
+		if rl.CheckCollisionRecs(g.platform.Rect(), bonus.Rect()) {
+			g.applyBonus(bonus)
+			continue
+		}
+
+		newFallingBonuses = append(newFallingBonuses, bonus)
+	}
+	g.fallingBonuses = newFallingBonuses
+
+	g.runBombAnimations(dt)
 
 	g.ball.Draw()
 
 	g.drawTopBar(dt)
 	g.drawCenterMessage(dt)
+	g.processBonuses(dt)
 }
 
 func (g *Game) handlePause(dt float32) {
@@ -313,7 +304,12 @@ func (g *Game) handlePause(dt float32) {
 	for _, br := range g.bricks {
 		if br.HP > 0 {
 			br.Draw()
+			br.Update(dt)
 		}
+	}
+
+	for _, bonus := range g.fallingBonuses {
+		bonus.Draw()
 	}
 
 	// anims
@@ -322,12 +318,19 @@ func (g *Game) handlePause(dt float32) {
 	g.ball.Draw()
 
 	g.drawTopBar(dt)
-	//g.drawCenterMessage(dt)
+	g.drawCenterMessage(dt)
 	g.drawModalWindow("PAUSE", []string{"Esc - resume", "A/<- - move left", "D/-> - move right", "Space - action"})
 
 	if rl.IsKeyPressed(pauseKey) {
 		g.setState(StatePlay)
 	}
+
+	if debugMode && rl.IsKeyPressed(rl.KeyU) {
+		g.ChangeLevel(0, true)
+		g.setState(StatePlay)
+	}
+
+	g.processBonuses(dt)
 }
 
 func (g *Game) handleWin(dt float32) {
@@ -338,6 +341,7 @@ func (g *Game) handleWin(dt float32) {
 	for _, br := range g.bricks {
 		if br.HP > 0 {
 			br.Draw()
+			br.Update(dt)
 		}
 	}
 
@@ -351,9 +355,11 @@ func (g *Game) handleWin(dt float32) {
 	g.drawModalWindow("YOU WIN", []string{fmt.Sprintf("Score: %d", g.score), "R - restart", "A/<- - move left", "D/-> - move right", "Space - action"})
 
 	if rl.IsKeyPressed(rl.KeyR) {
-		g.changeLevel(0, true)
+		g.ChangeLevel(0, true)
 		g.setState(StatePlay)
 	}
+
+	g.processBonuses(dt)
 }
 
 func (g *Game) handleGameOver(dt float32) {
@@ -364,6 +370,7 @@ func (g *Game) handleGameOver(dt float32) {
 	for _, br := range g.bricks {
 		if br.HP > 0 {
 			br.Draw()
+			br.Update(dt)
 		}
 	}
 
@@ -377,9 +384,11 @@ func (g *Game) handleGameOver(dt float32) {
 	g.drawModalWindow("GAME OVER", []string{fmt.Sprintf("Score: %d", g.score), "R - restart", "A/<- - move left", "D/-> - move right", "Space - action"})
 
 	if rl.IsKeyPressed(rl.KeyR) {
-		g.changeLevel(0, true)
+		g.ChangeLevel(0, true)
 		g.setState(StatePlay)
 	}
+
+	g.processBonuses(dt)
 }
 
 func (g *Game) handleChangeLevel(dt float32) {
@@ -389,9 +398,9 @@ func (g *Game) handleChangeLevel(dt float32) {
 		} else {
 			g.changeLevelWait = NewAnimation(func(dt float32, progress float32) {
 				nextLevelText := fmt.Sprintf("Next level in: %d", int(rl.Lerp(2.9, 0, progress)))
-				g.setCenterMessage(nextLevelText, rl.Black, -1)
+				g.setCenterMessage(nextLevelText, rl.Black)
 			}, 3).OnFinish(func() {
-				g.changeLevel(g.levelIdx+1, false)
+				g.ChangeLevel(g.levelIdx+1, false)
 				g.setState(StatePlay)
 			})
 		}
@@ -416,16 +425,7 @@ func (g *Game) handleChangeLevel(dt float32) {
 
 	g.drawTopBar(dt)
 	g.drawCenterMessage(dt)
-}
-
-func (g *Game) movePlatform(dt float32) {
-	if rl.IsKeyDown(rl.KeyLeft) || rl.IsKeyDown(rl.KeyA) {
-		g.platform.MoveLeft(dt)
-	}
-
-	if rl.IsKeyDown(rl.KeyRight) || rl.IsKeyDown(rl.KeyD) {
-		g.platform.MoveRight(dt)
-	}
+	g.processBonuses(dt)
 }
 
 func (g *Game) startBallPos() rl.Vector2 {
@@ -437,8 +437,9 @@ func (g *Game) setState(state State) {
 	g.state = state
 }
 
-func (g *Game) hitBrick(br *Brick, byCollision bool, damage int) {
-	br.Hit(byCollision, damage)
+func (g *Game) hitBrick(br *Brick, damage int) {
+	br.Hit(damage)
+
 	if br.HP <= 0 {
 		g.destroyedBricks = append(g.destroyedBricks, br)
 	}
@@ -451,7 +452,7 @@ func (g *Game) processDestroyedBricks(dt float32) bool {
 		g.score += br.Score * g.comboMultiplier
 		g.currentCombo++
 
-		if br.Type == Bomb {
+		if br.Type == BBomb {
 			expCenter := br.Center()
 			expSize := rl.Vector2Scale(br.Size, 3*0.8)
 
@@ -460,11 +461,25 @@ func (g *Game) processDestroyedBricks(dt float32) bool {
 			})
 
 			expAnim := NewAnimation(func(dt float32, progress float32) {
-				rl.DrawCircleV(expCenter, rl.Lerp(10, expSize.X/2, progress), rl.GetColor(0xFF000055))
+				rl.DrawCircleV(expCenter, rl.Lerp(10, expSize.X/2.5, progress), rl.ColorAlpha(rl.ColorLerp(colorGoldenOrange, colorOxidizedIron, rl.Lerp(0, 1, progress)), 0.5))
 			}, 1.5)
 
 			g.bombAnimations = append(g.bombAnimations, waitAnim, expAnim)
 			continue
+		}
+
+		if br.Type == BBonus {
+			if len(br.BonusTypes) == 0 {
+				continue
+			}
+
+			bonus := NewBonus(randElement(br.BonusTypes))
+			bonus.Pos = rl.NewVector2(
+				randFloat(br.Pos.X, br.Pos.X+br.Size.X-bonus.Size.X),
+				randFloat(br.Pos.Y, br.Pos.Y+br.Size.Y),
+			)
+
+			g.fallingBonuses = append(g.fallingBonuses, bonus)
 		}
 	}
 
@@ -516,44 +531,9 @@ func (g *Game) explosion(center rl.Vector2, size rl.Vector2) {
 		}
 
 		if rl.CheckCollisionRecs(expRect, br.Rect()) {
-			g.hitBrick(br, false, 20)
+			g.hitBrick(br, 20)
 		}
 	}
-}
-
-func (g *Game) changeLevel(levelIdx int, resetHPAndScore bool) {
-	g.levelIdx = levelIdx
-	g.bricks = g.levels[levelIdx].Bricks()
-
-	for _, br := range g.bricks {
-		br.Pos.Y += topBarHeight // shift all bricks down
-	}
-
-	g.removeMessage()
-	g.comboMultiplier = 1
-	g.currentCombo = 0
-	g.comboWait = nil
-	g.destroyedBricks = nil
-
-	g.efShieldBottom = false
-	g.efGun = false
-	g.efFireball = false
-	g.efPlatformBoost = false
-	g.efPlatformSlow = false
-	g.efPlatformSticky = false
-
-	g.bombAnimations = nil
-	g.ballParticleWait = nil
-	g.ballParticleAnimations = nil
-	g.ballColorAnimation = nil
-	g.changeLevelWait = nil
-
-	if resetHPAndScore {
-		g.hp = 3
-		g.score = 0
-	}
-
-	g.onPlatform = true
 }
 
 const (
@@ -563,7 +543,7 @@ const (
 )
 
 func (g *Game) drawTopBar(dt float32) {
-	rl.DrawRectangle(0, 0, gScreenWidth, topBarHeight, rl.Gray)
+	rl.DrawRectangle(0, 0, screenWidth, topBarHeight, rl.Gray)
 
 	// left text
 	const leftTextMargin = 8
@@ -582,7 +562,7 @@ func (g *Game) drawTopBar(dt float32) {
 		hpIconBallR   = 10
 	)
 
-	hpPos := rl.NewVector2(gScreenWidth-hpMarginRight-hpIconBallR, topBarHeight/2)
+	hpPos := rl.NewVector2(screenWidth-hpMarginRight-hpIconBallR, topBarHeight/2)
 	rl.DrawCircleV(hpPos, hpIconBallR, rl.Black)
 	rl.DrawCircleV(hpPos, hpIconBallR*0.6, rl.RayWhite)
 
@@ -592,17 +572,34 @@ func (g *Game) drawTopBar(dt float32) {
 	hpTextWidth := rl.MeasureText(hpText, hpFontSize)
 
 	rl.DrawText(hpText, int32(hpPos.X)-hpTextWidth, topBarHeight/2-levelFontSize/2, levelFontSize, rl.Black)
+
+	// bonuses
+	const (
+		bonusPanelMarginRight = 20
+		bonusPanelGap         = 10
+	)
+
+	bonusPanelPosX := float32(int32(hpPos.X) - hpTextWidth - bonusPanelMarginRight)
+
+	for _, bView := range g.activeBonuses {
+		bView.Pos.X = bonusPanelPosX - bView.Size.X
+		bView.Pos.Y = topBarHeight/2 - bView.Size.Y/2
+
+		bonusPanelPosX -= bView.Size.X + bonusPanelGap
+
+		bView.Draw()
+	}
 }
 
 func (g *Game) drawModalWindow(title string, textLines []string) {
 	const (
-		modalW = gScreenWidth / 2
-		modalH = gScreenHeight / 2
+		modalW = screenWidth / 2
+		modalH = screenHeight / 2
 	)
 
-	rl.DrawRectangle(0, 0, gScreenWidth, gScreenHeight, rl.GetColor(0x18181844))
+	rl.DrawRectangle(0, 0, screenWidth, screenHeight, rl.GetColor(0x18181844))
 
-	modalRec := rl.NewRectangle(gScreenWidth/2-modalW/2, gScreenHeight/2-modalH/2, modalW, modalH)
+	modalRec := rl.NewRectangle(screenWidth/2-modalW/2, screenHeight/2-modalH/2, modalW, modalH)
 	rl.DrawRectangleRec(modalRec, rl.White)
 	rl.DrawRectangleLinesEx(modalRec, 3, rl.Gray)
 
@@ -617,42 +614,34 @@ func (g *Game) drawModalWindow(title string, textLines []string) {
 }
 
 func (g *Game) drawCenterMessage(dt float32) {
-	if g.centerMessage == "" {
-		return
+	for _, tempMessageAnim := range g.tempCenterMessages {
+		tempMessageAnim.Run(dt)
 	}
 
-	if g.centerMessageAnimation != nil {
-		g.centerMessageAnimation.Run(dt)
-		return
+	if g.centerMessage != "" {
+		msgTextWidth := rl.MeasureText(g.centerMessage, fontSize)
+		rl.DrawText(g.centerMessage, screenWidth/2-msgTextWidth/2, screenHeight/2-fontSize/2, fontSize, g.centerMessageColor)
 	}
-
-	msgTextWidth := rl.MeasureText(g.centerMessage, fontSize)
-	rl.DrawText(g.centerMessage, gScreenWidth/2-msgTextWidth/2, gScreenHeight/2-fontSize/2, fontSize, g.centerMessageColor)
 }
 
-func (g *Game) setCenterMessage(message string, color color.RGBA, fadeSec float32) {
+func (g *Game) setCenterMessage(message string, color color.RGBA) {
 	g.centerMessage = message
 	g.centerMessageColor = color
+}
 
+func (g *Game) setCenterMessageTemp(message string, color color.RGBA, fadeSec float32) {
 	if fadeSec <= 0 {
 		return
 	}
 
-	msgTextWidth := rl.MeasureText(g.centerMessage, fontSize)
-	posY := float32(gScreenHeight/2 - fontSize/2)
+	msgTextWidth := rl.MeasureText(message, fontSize)
+	posY := float32(screenHeight/2 - fontSize/2)
 	const maxDtY = 60
 
-	g.centerMessageAnimation = NewAnimation(func(dt float32, progress float32) {
-		rl.DrawText(g.centerMessage, gScreenWidth/2-msgTextWidth/2, int32(posY+maxDtY*easeOutQuad(progress)), fontSize, rl.Fade(g.centerMessageColor, 1-progress))
-	}, fadeSec).OnFinish(func() {
-		g.removeMessage()
-	})
-}
-
-func (g *Game) removeMessage() {
-	g.centerMessage = ""
-	g.centerMessageColor = color.RGBA{}
-	g.centerMessageAnimation = nil
+	// the animations cleared between levels
+	g.tempCenterMessages = append(g.tempCenterMessages, NewAnimation(func(dt float32, progress float32) {
+		rl.DrawText(message, screenWidth/2-msgTextWidth/2, int32(posY+maxDtY*easeOutQuad(progress)), fontSize, rl.Fade(color, 1-progress))
+	}, fadeSec))
 }
 
 func (g *Game) runBombAnimations(dt float32) {
@@ -668,7 +657,7 @@ func (g *Game) runBombAnimations(dt float32) {
 func (g *Game) runBallAnimations(dt float32) {
 	g.ball.BorderColor = rl.Black
 
-	if g.efFireball {
+	if g.isBonusActive(BonusBallFire) {
 		if g.ballColorAnimation == nil {
 			g.ballColorAnimation = NewAnimation(func(dt float32, progress float32) {
 				progress = progress*2 - 1
@@ -728,19 +717,51 @@ func (g *Game) runBallAnimations(dt float32) {
 	})
 }
 
-func loadTexture2D(fileName string, newWidth, newHeight int32) rl.Texture2D {
-	img := rl.LoadImage(fileName)
-	defer rl.UnloadImage(img)
-
-	if newWidth > 0 && newHeight > 0 {
-		rl.ImageResize(img, newWidth, newHeight)
+func (g *Game) isBonusActive(t BonusType) bool {
+	for _, bView := range g.activeBonuses {
+		if bView.Bonus.Type == t {
+			return true
+		}
 	}
 
-	return rl.LoadTextureFromImage(img)
+	return false
+}
+
+func (g *Game) applyBonus(bonus *Bonus) {
+	g.setCenterMessageTemp(bonus.Name, bonus.BorderColor(), 3)
+
+	switch bonus.Type {
+	case BonusHpPlus:
+		g.hp++
+	case BonusHpMinus:
+		g.hp--
+	default:
+		if bonus.DurationSec > 0 {
+			g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
+		}
+	}
+}
+
+func (g *Game) processBonuses(dt float32) {
+	for _, bView := range g.activeBonuses {
+		bView.Update(dt)
+	}
+
+	g.activeBonuses = slices.DeleteFunc(g.activeBonuses, func(bView *BonusView) bool {
+		return bView.Wait.IsFinished()
+	})
 }
 
 func easeOutQuad(x float32) float32 {
 	return 1 - (1-x)*(1-x)
+}
+
+func easeInOutCubic(x float32) float32 {
+	if x < 0.5 {
+		return 4 * x * x * x
+	} else {
+		return 1 - (-2*x+2)*(-2*x+2)*(-2*x+2)/2
+	}
 }
 
 func randFloat(min float32, max float32) float32 {

@@ -1,74 +1,147 @@
 package main
 
 import (
-	"fmt"
-
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
-type BrickType string
+type BrickType int
 
 const (
-	Glass  BrickType = "glass"
-	Wood   BrickType = "wood"
-	Stone  BrickType = "stone"
-	Iron   BrickType = "iron"
-	Steel  BrickType = "steel"
-	Silver BrickType = "silver"
-	Gold   BrickType = "gold"
-	Bomb   BrickType = "bomb"
+	BGlass BrickType = iota
+	BNormal
+	BNormal2
+	BNormal3
+	BMedium
+	BBomb
+	BBonus
+	BUnbreakable
 )
 
+const thickness = 6 // px
+
 type Brick struct {
-	Type         BrickType
-	Pos          rl.Vector2
-	Size         rl.Vector2
-	Color        rl.Color
-	Color2       rl.Color
-	Border       float32
-	CircleRadius float32
-	HP           int
-	Score        int
+	Type             BrickType
+	Pos              rl.Vector2
+	Size             rl.Vector2
+	Color            rl.Color
+	HP               int
+	Score            int
+	FrontColor       rl.Color
+	Text             string
+	TextColor        rl.Color
+	TextOutlineColor rl.Color
+	Animation        *Animation
+	BonusTypes       []BonusType
 }
 
 var typeToBrick = map[BrickType]Brick{
-	Glass: {Color: rl.GetColor(0xD8E4E9FF), Color2: rl.GetColor(0xA7C7CBFF), Border: 1, HP: 1, Score: 10},
-	Wood:  {Color: rl.GetColor(0x84240cFF), Color2: rl.White, Border: 1, HP: 1, Score: 20},
-	Stone: {Color: rl.GetColor(0xd9d7ddFF), Color2: rl.White, Border: 1, HP: 2, Score: 30},
-	Iron:  {Color: rl.GetColor(0x8c8c90FF), Color2: rl.White, Border: 1, HP: 3, Score: 50},
-	Steel: {Color: rl.GetColor(0x8c8c90FF), Color2: rl.GetColor(0x4d4d4fFF), Border: 2, HP: 4, Score: 100},
-	Bomb:  {Color: rl.GetColor(0xD8E4E9FF), Color2: rl.GetColor(0xDC143CFF), CircleRadius: 10, HP: 1, Score: 200},
+	BGlass:       {Type: BGlass, Color: colorVanillaCustard, HP: 1, Score: 10},
+	BNormal:      {Type: BNormal, Color: colorPearlAqua, HP: 1, Score: 20},
+	BNormal2:     {Type: BNormal2, Color: colorDarkCyan, HP: 1, Score: 20},
+	BNormal3:     {Type: BNormal3, Color: colorDarkTeal, HP: 1, Score: 20},
+	BMedium:      {Type: BMedium, Color: colorBrownRed, HP: 3, Score: 100},
+	BBomb:        {Type: BBomb, Color: colorVanillaCustard, FrontColor: colorOxidizedIron, HP: 1, Score: 200},
+	BBonus:       {Type: BBonus, Color: colorVanillaCustard, Text: "?", TextColor: colorGoldenOrange, TextOutlineColor: colorBurntCaramel, HP: 1, Score: 200},
+	BUnbreakable: {Type: BUnbreakable, Color: colorInkBlack, HP: 5, Score: 500},
 }
 
 func NewBrick(t BrickType) *Brick {
-	b, ok := typeToBrick[t]
+	bCopy, ok := typeToBrick[t]
 	if !ok {
 		panic("invalid brick type")
 	}
 
-	b.Type = t
-	return &b
+	b := &bCopy
+
+	switch t {
+	case BBomb:
+		b.Animation = NewAnimation(func(dt float32, progress float32) {
+			progress = progress*2 - 1
+
+			if progress < 0 {
+				progress = -progress
+			}
+
+			b.FrontColor = rl.ColorLerp(colorOxidizedIron, colorGoldenOrange, progress)
+		}, 3).OnFinish(func() {
+			b.Animation.Restart()
+		})
+	}
+
+	return b
+}
+
+func (b *Brick) Update(dt float32) {
+	if b.Animation != nil {
+		b.Animation.Run(dt)
+	}
 }
 
 func (b *Brick) Draw() {
-	rec := b.Rect()
-	rl.DrawRectangleRec(rec, b.Color)
+	colorLight := rl.ColorBrightness(b.Color, 0.1)
+	colorDark := rl.ColorBrightness(b.Color, -0.1)
 
-	if b.Border > 0 && b.Color2.A > 0 {
-		rl.DrawRectangleLinesEx(rec, b.Border, b.Color2)
+	rectLight := b.Rect()
+	rectDark := rl.NewRectangle(rectLight.X+thickness, rectLight.Y+thickness, rectLight.Width-thickness, rectLight.Height-thickness)
+	rect := rl.NewRectangle(rectLight.X+thickness, rectLight.Y+thickness, rectLight.Width-2*thickness, rectLight.Height-2*thickness)
+
+	rl.DrawRectangleRec(rectLight, colorLight)
+	rl.DrawRectangleRec(rectDark, colorDark)
+
+	_, p2, p3, _ := rectToPoints(rectLight)
+	_, p22, p23, _ := rectToPoints(rectDark)
+	_, p32, p33, _ := rectToPoints(rect)
+	rl.DrawTriangle(p2, p32, p22, colorDark)
+	rl.DrawTriangle(p33, p3, p23, colorDark)
+
+	if b.FrontColor.A > 0 {
+		rl.DrawRectangleRec(rect, b.FrontColor)
+	} else {
+		rl.DrawRectangleRec(rect, b.Color)
 	}
 
-	if b.HP > 1 {
-		hpText := fmt.Sprintf("%d", b.HP)
+	if b.Text != "" {
+		const (
+			brickFontSize = 22
+			outlineX      = 1
+			outlineY      = 1
+		)
 
-		const brickFontSize = 18
+		posX := b.Pos.X + b.Size.X/2 - float32(rl.MeasureText(b.Text, brickFontSize))/2
+		posY := b.Pos.Y + b.Size.Y/2 - brickFontSize/2
 
-		rl.DrawText(hpText, int32(b.Pos.X)+int32(b.Size.X)/2-rl.MeasureText(hpText, brickFontSize)/2, int32(b.Pos.Y)+int32(b.Size.Y)/2-brickFontSize/2, brickFontSize, rl.Black)
+		if b.TextOutlineColor.A > 0 {
+			rl.DrawText(b.Text, int32(posX+outlineX), int32(posY+outlineY), brickFontSize, b.TextOutlineColor)
+		}
+
+		rl.DrawText(b.Text, int32(posX), int32(posY), brickFontSize, b.TextColor)
+	}
+}
+
+func (b *Brick) Hit(damage int) {
+	if b.Type == BUnbreakable && damage < b.HP {
+		return
 	}
 
-	if b.CircleRadius > 0 {
-		rl.DrawCircleV(b.Center(), b.CircleRadius, b.Color2)
+	if b.Type == BMedium {
+		hp := b.HP - damage
+		if hp > 0 {
+			b.Color = rl.ColorAlpha(b.Color, rl.Lerp(0.3, 1, float32(hp)/3))
+		}
 	}
+
+	b.HP -= damage
+}
+
+func rectToPoints(rect rl.Rectangle) (p1 rl.Vector2, p2 rl.Vector2, p3 rl.Vector2, p4 rl.Vector2) {
+	// 1---------2
+	// |         |
+	// 3---------4
+	p1 = rl.Vector2{X: rect.X, Y: rect.Y}
+	p2 = rl.Vector2{X: rect.X + rect.Width, Y: rect.Y}
+	p3 = rl.Vector2{X: rect.X, Y: rect.Y + rect.Height}
+	p4 = rl.Vector2{X: rect.X + rect.Width, Y: rect.Y + rect.Height}
+	return
 }
 
 func (b *Brick) Rect() rl.Rectangle {
@@ -77,10 +150,6 @@ func (b *Brick) Rect() rl.Rectangle {
 
 func (b *Brick) Center() rl.Vector2 {
 	return rl.NewVector2(b.Pos.X+b.Size.X/2, b.Pos.Y+b.Size.Y/2)
-}
-
-func (b *Brick) Hit(byCollision bool, damage int) {
-	b.HP -= damage
 }
 
 // level builders
@@ -93,7 +162,7 @@ func BuildBrickLine(
 	alignment string,
 ) []*Brick {
 	result := make([]*Brick, 0, len(brickTypes))
-	tableWidth := float32(gScreenWidth)
+	tableWidth := float32(screenWidth)
 	currentTableWidth := float32(0)
 	sumBrickWidth := float32(0)
 	if alignment != "right" && alignment != "left" && alignment != "center" {
@@ -137,7 +206,7 @@ func BuildBrickLine(
 	return result
 }
 
-// commands - BrickType or *Brick or MX, MY, MXY
+// commands - BrickType or *Brick or CmdX, CmdY, CmdXY, CmdNewLine
 
 func BuildWithCommands(defaultSize rl.Vector2, commands ...any) []*Brick {
 	var (
@@ -157,9 +226,14 @@ func BuildWithCommands(defaultSize rl.Vector2, commands ...any) []*Brick {
 			cmd.Pos = pos
 			pos.X += cmd.Size.X
 			result = append(result, cmd)
-		case rl.Vector2:
-			pos.X += cmd.X
-			pos.Y += cmd.Y
+		case Command:
+			if cmd.cmdType == "move" {
+				pos.X += cmd.X
+				pos.Y += cmd.Y
+			} else if cmd.cmdType == "newline" {
+				pos.X = 0
+				pos.Y += cmd.Y
+			}
 		default:
 			panic("unknown build command")
 		}
@@ -168,14 +242,35 @@ func BuildWithCommands(defaultSize rl.Vector2, commands ...any) []*Brick {
 	return result
 }
 
-func MX(x float32) rl.Vector2 {
-	return rl.Vector2{X: x, Y: 0}
+type Command struct {
+	rl.Vector2
+	cmdType string
 }
 
-func MY(y float32) rl.Vector2 {
-	return rl.Vector2{X: 0, Y: y}
+func CmdX(x float32) Command {
+	return Command{
+		rl.Vector2{X: x, Y: 0},
+		"move",
+	}
 }
 
-func MXY(x, y float32) rl.Vector2 {
-	return rl.Vector2{X: x, Y: y}
+func CmdY(y float32) Command {
+	return Command{
+		rl.Vector2{X: 0, Y: y},
+		"move",
+	}
+}
+
+func CmdXY(x, y float32) Command {
+	return Command{
+		rl.Vector2{X: x, Y: y},
+		"move",
+	}
+}
+
+func CmdNewLine(y float32) Command {
+	return Command{
+		rl.Vector2{X: 0, Y: y},
+		"newline",
+	}
 }
