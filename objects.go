@@ -1,23 +1,7 @@
 package main
 
 import (
-	"fmt"
-	"image/color"
-
 	rl "github.com/gen2brain/raylib-go/raylib"
-)
-
-type MinimalObject interface {
-	Update(dt float32)
-	Draw()
-	Rect() rl.Rectangle
-}
-
-var (
-	_ MinimalObject = &Platform{}
-	_ MinimalObject = &Ball{}
-	_ MinimalObject = &Bonus{}
-	_ MinimalObject = &Brick{}
 )
 
 type Platform struct {
@@ -31,19 +15,20 @@ type Platform struct {
 
 func NewPlatform() *Platform {
 	const (
-		platformW            = 160
-		platformH            = 20
-		platformBottomMargin = platformH * 2
+		platformW = 160
+		platformH = 20
 	)
 
-	return &Platform{
-		Pos:           rl.NewVector2(screenWidth/2-platformW/2, screenHeight-platformBottomMargin-platformH),
+	pl := &Platform{
 		Size:          rl.NewVector2(platformW, platformH),
 		Velocity:      rl.NewVector2(400, 0),
 		StartVelocity: rl.NewVector2(400, 0),
 		Color:         rl.DarkGreen,
 		Roundness:     0.5,
 	}
+
+	pl.ResetPos()
+	return pl
 }
 
 func (p *Platform) Update(dt float32) {
@@ -54,6 +39,12 @@ func (p *Platform) Update(dt float32) {
 	if rl.IsKeyDown(rl.KeyRight) || rl.IsKeyDown(rl.KeyD) {
 		p.Pos.X = rl.Clamp(p.Pos.X+p.Velocity.X*dt, 0, screenWidth-p.Size.X)
 	}
+}
+
+func (p *Platform) ResetPos() {
+	const platformBottomMargin = 40
+
+	p.Pos = rl.NewVector2(screenWidth/2-p.Size.X/2, screenHeight-platformBottomMargin-p.Size.Y)
 }
 
 func (p *Platform) Draw() {
@@ -95,107 +86,6 @@ func (b *Ball) Draw() {
 
 func (b *Ball) Rect() rl.Rectangle {
 	panic("unreachable")
-}
-
-type BonusType int
-
-const (
-	BonusHpPlus BonusType = iota
-	BonusHpMinus
-	BonusBallBig
-	BonusBallSmall
-	BonusBallFire
-	BonusBallMagnet
-	BonusBallShield
-	BonusPlatformFast
-	BonusPlatformSlow
-	BonusPlatformGun
-)
-
-type Bonus struct {
-	Pos         rl.Vector2
-	Size        rl.Vector2
-	Type        BonusType
-	Texture     rl.Texture2D
-	Name        string
-	IsPositive  bool
-	DurationSec float32
-}
-
-var typeToBonus map[BonusType]Bonus
-
-func NewBonus(t BonusType) *Bonus {
-	b, ok := typeToBonus[t]
-	if !ok {
-		panic("invalid bonus type")
-	}
-
-	return &b
-}
-
-func (b *Bonus) Update(dt float32) {
-	const velocityY = 220
-
-	b.Pos.Y += velocityY * dt
-}
-
-func (b *Bonus) Draw() {
-	rl.DrawTextureV(b.Texture, b.Pos, rl.White)
-	rl.DrawRectangleLinesEx(b.Rect(), 2, b.BorderColor())
-}
-
-func (b *Bonus) Rect() rl.Rectangle {
-	return rl.NewRectangle(b.Pos.X, b.Pos.Y, b.Size.X, b.Size.Y)
-}
-
-func (b *Bonus) BorderColor() color.RGBA {
-	if b.IsPositive {
-		return colorDarkTeal
-	} else {
-		return colorOxidizedIron
-	}
-}
-
-type BonusView struct {
-	Pos   rl.Vector2
-	Size  rl.Vector2
-	Bonus *Bonus
-	Wait  *Animation
-}
-
-func NewBonusView(bonus *Bonus) *BonusView {
-	return &BonusView{
-		Pos:   rl.Vector2{},
-		Size:  bonus.Size,
-		Bonus: bonus,
-		Wait:  NewAnimation(nil, bonus.DurationSec),
-	}
-}
-
-func (b *BonusView) Update(dt float32) {
-	b.Wait.Run(dt)
-}
-
-func (b *BonusView) Draw() {
-	rl.DrawTextureV(b.Bonus.Texture, b.Pos, rl.White)
-	rl.DrawRectangleLinesEx(b.Rect(), 3, b.Bonus.BorderColor())
-
-	rl.DrawText(fmt.Sprintf("%f", b.Wait.Progress()), int32(b.Pos.X+5), int32(b.Pos.Y+5), 11, rl.Black)
-
-	//todo: progress rectangle
-}
-
-func (b *BonusView) Rect() rl.Rectangle {
-	return rl.NewRectangle(b.Pos.X, b.Pos.Y, b.Size.X, b.Size.Y)
-}
-
-func AllBonusTypes() []BonusType {
-	ts := make([]BonusType, 0, len(typeToBonus))
-	for t := range typeToBonus {
-		ts = append(ts, t)
-	}
-
-	return ts
 }
 
 type Side int

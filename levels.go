@@ -4,6 +4,76 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
+// level builders
+// commands - BrickType or *Brick or CmdX, CmdY, CmdXY, CmdNewLine
+
+func BuildWithCommands(defaultSize rl.Vector2, commands ...any) []*Brick {
+	var (
+		pos    = rl.Vector2{X: 0, Y: topBarHeight}
+		result []*Brick
+	)
+
+	for _, command := range commands {
+		switch cmd := command.(type) {
+		case BrickType:
+			b := NewBrick(cmd)
+			b.Size = defaultSize
+			b.Pos = pos
+			pos.X += b.Size.X
+			result = append(result, b)
+		case *Brick:
+			cmd.Pos = pos
+			pos.X += cmd.Size.X
+			result = append(result, cmd)
+		case Command:
+			if cmd.cmdType == "move" {
+				pos.X += cmd.X
+				pos.Y += cmd.Y
+			} else if cmd.cmdType == "newline" {
+				pos.X = 0
+				pos.Y += cmd.Y
+			}
+		default:
+			panic("unknown build command")
+		}
+	}
+
+	return result
+}
+
+type Command struct {
+	rl.Vector2
+	cmdType string
+}
+
+func CmdX(x float32) Command {
+	return Command{
+		rl.Vector2{X: x, Y: 0},
+		"move",
+	}
+}
+
+func CmdY(y float32) Command {
+	return Command{
+		rl.Vector2{X: 0, Y: y},
+		"move",
+	}
+}
+
+func CmdXY(x, y float32) Command {
+	return Command{
+		rl.Vector2{X: x, Y: y},
+		"move",
+	}
+}
+
+func CmdNewLine(y float32) Command {
+	return Command{
+		rl.Vector2{X: 0, Y: y},
+		"newline",
+	}
+}
+
 // test levels
 
 type LevelTest struct {

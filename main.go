@@ -47,17 +47,11 @@ func main() {
 	rl.SetTargetFPS(60)
 	rl.SetExitKey(exitKey)
 
-	game := NewGame([]Level{
-		//&LevelTest{},
-		&LevelTestBonuses{},
-		//&LevelThree{},
-	})
+	game := NewGame()
+	defer game.UnloadAssets()
 
 	for !rl.WindowShouldClose() {
-		rl.BeginDrawing()
-
-		game.Update(rl.GetFrameTime())
-
-		rl.EndDrawing()
+		game.Update()
+		game.Draw()
 	}
 }
