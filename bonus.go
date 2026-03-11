@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"image/color"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -132,9 +131,7 @@ func (b *BonusView) Draw() {
 	rl.DrawTextureV(b.Bonus.Texture, b.Pos, rl.White)
 	rl.DrawRectangleLinesEx(b.Rect(), 3, b.Bonus.BorderColor())
 
-	rl.DrawText(fmt.Sprintf("%f", b.Timer.Progress()), int32(b.Pos.X+5), int32(b.Pos.Y+5), 11, rl.Black)
-
-	//todo: progress rectangle
+	rl.DrawRectangleV(b.Pos, rl.NewVector2(b.Size.X*(1-b.Timer.Progress()), b.Size.Y), rl.ColorAlpha(b.Bonus.BorderColor(), 0.2))
 }
 
 func (b *BonusView) Rect() rl.Rectangle {

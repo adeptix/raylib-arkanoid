@@ -64,14 +64,19 @@ type Ball struct {
 }
 
 func NewBall() *Ball {
-	const ballR = 10
-
-	return &Ball{
-		Radius:      ballR,
+	b := &Ball{
 		Color:       rl.RayWhite,
 		BorderColor: rl.Black,
 		Velocity:    rl.NewVector2(0, 0),
 	}
+
+	b.ResetRadius()
+	return b
+}
+
+func (b *Ball) ResetRadius() {
+	const ballR = 10
+	b.Radius = ballR
 }
 
 func (b *Ball) Update(dt float32) {
@@ -82,10 +87,6 @@ func (b *Ball) Update(dt float32) {
 func (b *Ball) Draw() {
 	rl.DrawCircleV(b.Pos, b.Radius, b.BorderColor)
 	rl.DrawCircleV(b.Pos, b.Radius*0.6, b.Color)
-}
-
-func (b *Ball) Rect() rl.Rectangle {
-	panic("unreachable")
 }
 
 type Side int

@@ -1,4 +1,4 @@
-module testraylib
+module raylib-arkanoid
 
 go 1.25
 

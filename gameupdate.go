@@ -12,10 +12,7 @@ import (
 // - sounds
 // - levels
 
-// мерцание у fireball
 // коллизия с bricks (шар ставится в чуть смещенную позицию)
-// оформление bonus (добавить round angle)
-// оформление bonus view (progress rectangle)
 // реализация всех бонусов
 
 type State int
@@ -107,6 +104,7 @@ func (g *Game) ChangeLevel(levelIdx int, resetHPAndScore bool) {
 	g.ballColorTimer = nil
 	g.changeLevelTimer = nil
 	g.ball.BorderColor = rl.Black
+	g.ball.ResetRadius()
 
 	if resetHPAndScore {
 		g.hp = 3
@@ -195,18 +193,30 @@ func (g *Game) handlePlay(dt float32) {
 		side := collisionSideCircleRect(pos, g.ball.Radius, plRect)
 		switch side {
 		case Left:
-			pos.X = plRect.X - g.ball.Radius
+			pos.X = plRect.X - g.ball.Radius - 1
+			if vel.Y > 0 {
+				vel.Y *= -1
+			}
 		case Right:
-			pos.X = plRect.X + plRect.Width + g.ball.Radius
+			pos.X = plRect.X + plRect.Width + g.ball.Radius + 1
+			if vel.Y > 0 {
+				vel.Y *= -1
+			}
 		case Top:
 			pos.Y = plRect.Y - g.ball.Radius
+			if vel.Y > 0 {
+				vel.Y *= -1
+			}
 		case Bottom:
 			pos.Y = plRect.Y + plRect.Height + g.ball.Radius
+			if vel.Y < 0 {
+				vel.Y *= -1
+			}
 		}
 
 		if side != None {
-			vel.Y *= -1
-			vel.X = (pos.X - (g.platform.Pos.X + g.platform.Size.X/2)) / (g.platform.Size.X / 2) * 300
+			posOnPlatformNormalized := (pos.X - (g.platform.Pos.X + g.platform.Size.X/2)) / (g.platform.Size.X / 2) // -1 - max left, 1 - max right
+			vel.X = posOnPlatformNormalized * 300
 		}
 
 		for _, br := range g.bricks {
@@ -229,11 +239,15 @@ func (g *Game) handlePlay(dt float32) {
 					vel.X *= -1
 					pos.X = brRect.X + brRect.Width + radiusForCol
 				case Top:
-					vel.Y *= -1
 					pos.Y = brRect.Y - radiusForCol
+					if vel.Y > 0 {
+						vel.Y *= -1
+					}
 				case Bottom:
-					vel.Y *= -1
 					pos.Y = brRect.Y + brRect.Height + radiusForCol
+					if vel.Y < 0 {
+						vel.Y *= -1
+					}
 				}
 			}
 
@@ -517,10 +531,6 @@ func (g *Game) applyBonus(bonus *Bonus) {
 	case BonusHpMinus:
 		g.hp--
 	case BonusBallFire:
-		if bonus.DurationSec <= 0 {
-			return
-		}
-
 		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
 
 		const (
@@ -546,6 +556,16 @@ func (g *Game) applyBonus(bonus *Bonus) {
 				})
 			}
 		})
+	case BonusBallSmall:
+		if g.ball.Radius < 5 {
+			return
+		}
+
+		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
+		g.ball.Radius -= 2
+	case BonusBallBig:
+		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
+		g.ball.Radius += 2
 	default:
 		if bonus.DurationSec <= 0 {
 			return
@@ -560,10 +580,15 @@ func (g *Game) updateActiveBonuses(dt float32) {
 		bView.Update(dt)
 
 		if bView.Timer.IsFinished() {
-			if bView.Bonus.Type == BonusBallFire {
+			switch bView.Bonus.Type {
+			case BonusBallFire:
 				g.ball.BorderColor = rl.Black
 				g.ballColorTimer = nil
 				g.ballParticleTimer = nil
+			case BonusBallSmall:
+				g.ball.Radius += 2
+			case BonusBallBig:
+				g.ball.Radius -= 2
 			}
 		}
 	}
