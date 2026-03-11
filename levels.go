@@ -111,7 +111,7 @@ func (l *LevelTestBonuses) Bricks() []*Brick {
 	w := float32(screenWidth) / cols
 	h := w / 1.6 / 2
 
-	//margin := CmdX(w)
+	margin := CmdX(w)
 	newLine := CmdNewLine(h)
 
 	bonusForTest := []BonusType{
@@ -127,22 +127,30 @@ func (l *LevelTestBonuses) Bricks() []*Brick {
 		BonusPlatformGun,
 	}
 
-	var bricks []*Brick
+	var commands []any
 
-	for i := range 8 {
+	bricksInRow := 0
+	rowsCount := 0
+
+	for _, bonusT := range bonusForTest {
 		br := NewBrick(BBonus)
 		br.Size.X = w
 		br.Size.Y = h
-		br.BonusTypes = append(br.BonusTypes, bonusForTest[i%len(bonusForTest)])
+		br.BonusTypes = append(br.BonusTypes, bonusT)
 
-		bricks = append(bricks, br)
-	}
+		if rowsCount%2 == 0 {
+			commands = append(commands, br, margin)
+		} else {
+			commands = append(commands, margin, br)
+		}
 
-	var commands []any
-	for _, b := range bricks {
-		commands = append(commands, b)
+		bricksInRow++
+		if bricksInRow == 4 {
+			commands = append(commands, newLine)
+			bricksInRow = 0
+			rowsCount++
+		}
 	}
-	commands = append(commands, newLine)
 
 	return BuildWithCommands(rl.NewVector2(w, h), commands...)
 }

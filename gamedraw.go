@@ -28,7 +28,11 @@ func (g *Game) Draw() {
 		bonus.Draw()
 	}
 
-	g.platform.Draw()
+	for _, bl := range g.bullets {
+		bl.Draw()
+	}
+
+	g.platform.Draw(g.isBonusActive(BonusBallMagnet), g.isBonusActive(BonusPlatformGun))
 
 	for _, anim := range g.ballParticleAnimations {
 		if anim.IsFinished() {
@@ -49,6 +53,10 @@ func (g *Game) Draw() {
 		rl.DrawCircleV(anim.Center, rl.Lerp(10, anim.Radius, progress), rl.ColorAlpha(rl.ColorLerp(colorGoldenOrange, colorOxidizedIron, progress), 0.5))
 	}
 
+	if g.isBonusActive(BonusBallShield) {
+		rl.DrawRectangleGradientV(0, screenHeight-15, screenWidth, 15, rl.Fade(rl.DarkGreen, 0.2), rl.DarkGreen)
+	}
+
 	g.drawTopBar()
 	g.drawCenterMessage()
 
@@ -60,6 +68,11 @@ func (g *Game) Draw() {
 	case StatePause:
 		g.drawModalWindow("PAUSE", []string{"Esc - resume", "A/<- - move left", "D/-> - move right", "Space - action"})
 	}
+
+	//if debugMode {
+	//	mousePos := rl.GetMousePosition()
+	//	rl.DrawText(fmt.Sprintf("mouse X: %d Y: %d", int(mousePos.X), int(mousePos.Y)), 50, 200, 20, rl.DarkGreen)
+	//}
 
 	rl.EndDrawing()
 }

@@ -7,11 +7,13 @@ import (
 )
 
 const (
-	assetsPath = "assets/"
+	assetsPath   = "assets/"
+	texturesPath = assetsPath + "textures/"
+	soundsPath   = assetsPath + "sounds/"
 )
 
 func LoadTexture(fileName string, newWidth, newHeight int32) rl.Texture2D {
-	fileName = assetsPath + fileName
+	fileName = texturesPath + fileName
 
 	img := rl.LoadImage(fileName)
 	defer rl.UnloadImage(img)
@@ -26,6 +28,50 @@ func LoadTexture(fileName string, newWidth, newHeight int32) rl.Texture2D {
 	}
 
 	return texture
+}
+
+type MultiSound struct {
+	currentSound int
+	maxSounds    int
+	sounds       []rl.Sound
+}
+
+func LoadMultiSound(fileName string, maxSounds int) *MultiSound {
+	if maxSounds < 1 {
+		maxSounds = 1
+	}
+
+	sounds := make([]rl.Sound, 0, maxSounds)
+	sounds = append(sounds, rl.LoadSound(soundsPath+fileName))
+
+	for range maxSounds - 1 {
+		sounds = append(sounds, rl.LoadSoundAlias(sounds[0]))
+	}
+
+	return &MultiSound{
+		currentSound: 0,
+		maxSounds:    maxSounds,
+		sounds:       sounds,
+	}
+}
+
+func PlayMultiSound(ms *MultiSound) {
+	rl.PlaySound(ms.sounds[ms.currentSound])
+	ms.currentSound++
+
+	if ms.currentSound >= ms.maxSounds {
+		ms.currentSound = 0
+	}
+}
+
+func UnloadMultiSound(ms *MultiSound) {
+	for i := len(ms.sounds) - 1; i >= 0; i-- {
+		if i == 0 {
+			rl.UnloadSound(ms.sounds[i])
+		} else {
+			rl.UnloadSoundAlias(ms.sounds[i])
+		}
+	}
 }
 
 func easeOutQuad(x float32) float32 {

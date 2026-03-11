@@ -9,11 +9,8 @@ import (
 )
 
 // todo:
-// - sounds
 // - levels
-
-// коллизия с bricks (шар ставится в чуть смещенную позицию)
-// реализация всех бонусов
+// - web version
 
 type State int
 
@@ -24,6 +21,8 @@ const (
 	StateChangeLevel
 	StatePause
 )
+
+const ballBottomMargin = 1
 
 type Game struct {
 	state           State
@@ -36,10 +35,12 @@ type Game struct {
 	ball            *Ball
 	platform        *Platform
 	onPlatform      bool
+	ballRelativePos rl.Vector2
 	bricks          []*Brick
 	destroyedBricks []*Brick
 	fallingBonuses  []*Bonus
 	activeBonuses   []*BonusView
+	bullets         []*Bullet
 
 	centerMessage         string
 	centerMessageColor    color.RGBA
@@ -51,6 +52,17 @@ type Game struct {
 	ballParticleAnimations []*BallParticleAnimation
 	changeLevelTimer       *Timer
 	comboTimer             *Timer
+	gunDelayTimer          *Timer
+
+	knockBrickSound    *MultiSound
+	knockPlatformSound *MultiSound
+	gunShotSound       *MultiSound
+	loseHPSound        *MultiSound
+	gameOverSound      *MultiSound
+	nextLevelSound     *MultiSound
+	applyBonusSound    *MultiSound
+	explosionSound     *MultiSound
+	knockFireball      *MultiSound
 }
 
 type Level interface {
@@ -62,15 +74,19 @@ type Level interface {
 // rl.InitWindow is required
 func NewGame() *Game {
 	g := &Game{
-		ball:     NewBall(),
-		platform: NewPlatform(),
+		ball:          NewBall(),
+		platform:      NewPlatform(),
+		gunDelayTimer: NewTimer(0.5),
+
 		levels: []Level{
-			//&LevelTest{},
+			&LevelTest{},
+			&LevelThree{},
 			&LevelTestBonuses{},
 		},
 	}
 
 	InitBonuses()
+	g.LoadSounds()
 
 	g.ChangeLevel(g.levelIdx, true)
 	g.setState(StatePlay)
@@ -78,10 +94,32 @@ func NewGame() *Game {
 	return g
 }
 
+func (g *Game) LoadSounds() {
+	g.knockBrickSound = LoadMultiSound("knock_brick.mp3", 3)
+	g.knockPlatformSound = LoadMultiSound("knock_platform.mp3", 3)
+	g.gunShotSound = LoadMultiSound("gun_shot.mp3", 1)
+	g.loseHPSound = LoadMultiSound("lose_hp.mp3", 1)
+	g.gameOverSound = LoadMultiSound("game_over.mp3", 1)
+	g.nextLevelSound = LoadMultiSound("next_level.mp3", 1)
+	g.applyBonusSound = LoadMultiSound("apply_bonus.mp3", 1)
+	g.explosionSound = LoadMultiSound("explosion.mp3", 3)
+	g.knockFireball = LoadMultiSound("knock_fireball.mp3", 3)
+}
+
 func (g *Game) UnloadAssets() {
 	for _, bTemplate := range typeToBonus {
 		rl.UnloadTexture(bTemplate.Texture)
 	}
+
+	UnloadMultiSound(g.knockBrickSound)
+	UnloadMultiSound(g.knockPlatformSound)
+	UnloadMultiSound(g.gunShotSound)
+	UnloadMultiSound(g.loseHPSound)
+	UnloadMultiSound(g.gameOverSound)
+	UnloadMultiSound(g.nextLevelSound)
+	UnloadMultiSound(g.applyBonusSound)
+	UnloadMultiSound(g.explosionSound)
+	UnloadMultiSound(g.knockFireball)
 }
 
 func (g *Game) ChangeLevel(levelIdx int, resetHPAndScore bool) {
@@ -97,21 +135,23 @@ func (g *Game) ChangeLevel(levelIdx int, resetHPAndScore bool) {
 	g.destroyedBricks = nil
 	g.fallingBonuses = nil
 	g.activeBonuses = nil
+	g.bullets = nil
 
 	g.explosionAnimations = nil
 	g.ballParticleTimer = nil
 	g.ballParticleAnimations = nil
 	g.ballColorTimer = nil
 	g.changeLevelTimer = nil
+	g.platform.Reset()
 	g.ball.BorderColor = rl.Black
 	g.ball.ResetRadius()
+	g.resetBallPosition()
+	g.ball.Velocity = rl.Vector2{}
 
 	if resetHPAndScore {
 		g.hp = 3
 		g.score = 0
 	}
-
-	g.onPlatform = true
 }
 
 func (g *Game) Update() {
@@ -139,11 +179,11 @@ func (g *Game) handlePlay(dt float32) {
 	g.platform.Update(dt)
 
 	if g.onPlatform {
-		g.ball.Pos = g.startBallPos() //todo: sticky ef
+		g.ball.Pos = rl.NewVector2(g.platform.Pos.X+g.ballRelativePos.X, g.platform.Pos.Y+g.ballRelativePos.Y)
 
 		if rl.IsKeyPressed(rl.KeySpace) {
 			g.onPlatform = false
-			g.ball.Velocity.Y = 300
+			g.ball.Velocity.Y = -300
 		}
 	} else {
 		g.ball.Update(dt)
@@ -155,22 +195,27 @@ func (g *Game) handlePlay(dt float32) {
 		maxX := screenWidth - g.ball.Radius
 		minY := topBarHeight + g.ball.Radius
 		maxY := screenHeight - g.ball.Radius
+		isCollided := false
 
 		// walls
 		if pos.X < minX {
 			vel.X *= -1
 			pos.X = minX
+			isCollided = true
 		} else if pos.X > maxX {
 			vel.X *= -1
 			pos.X = maxX
+			isCollided = true
 		}
 
 		if pos.Y < minY {
 			vel.Y *= -1
 			pos.Y = minY
+			isCollided = true
 		} else if pos.Y > maxY && g.isBonusActive(BonusBallShield) {
 			vel.Y *= -1
 			pos.Y = maxY
+			isCollided = true
 		}
 
 		if pos.Y > screenHeight+g.ball.Radius+10 {
@@ -178,16 +223,19 @@ func (g *Game) handlePlay(dt float32) {
 				g.hp--
 				vel = rl.Vector2{}
 				g.setState(StateGameOver)
+				PlayMultiSound(g.gameOverSound)
 			} else {
 				g.hp--
 				g.comboMultiplier = 1
 				g.currentCombo = 0
 				vel = rl.Vector2{}
-				g.onPlatform = true
+				g.resetBallPosition()
 				g.setCenterMessageTemp("-1 HP", colorOxidizedIron, 2)
+				PlayMultiSound(g.loseHPSound)
 			}
 		}
 
+		// platform
 		plRect := g.platform.Rect()
 
 		side := collisionSideCircleRect(pos, g.ball.Radius, plRect)
@@ -207,6 +255,11 @@ func (g *Game) handlePlay(dt float32) {
 			if vel.Y > 0 {
 				vel.Y *= -1
 			}
+
+			if g.isBonusActive(BonusBallMagnet) {
+				g.onPlatform = true
+				g.ballRelativePos = rl.NewVector2(pos.X-g.platform.Pos.X, -g.ball.Radius-ballBottomMargin)
+			}
 		case Bottom:
 			pos.Y = plRect.Y + plRect.Height + g.ball.Radius
 			if vel.Y < 0 {
@@ -217,8 +270,14 @@ func (g *Game) handlePlay(dt float32) {
 		if side != None {
 			posOnPlatformNormalized := (pos.X - (g.platform.Pos.X + g.platform.Size.X/2)) / (g.platform.Size.X / 2) // -1 - max left, 1 - max right
 			vel.X = posOnPlatformNormalized * 300
+			isCollided = true
 		}
 
+		if isCollided {
+			PlayMultiSound(g.knockPlatformSound)
+		}
+
+		// bricks
 		for _, br := range g.bricks {
 			if br.HP <= 0 {
 				continue
@@ -252,12 +311,11 @@ func (g *Game) handlePlay(dt float32) {
 			}
 
 			if side != None {
-				damage := 1
 				if g.isBonusActive(BonusBallFire) {
-					damage = 5
+					g.hitBrick(br, 5, true, true)
+				} else {
+					g.hitBrick(br, 1, true, false)
 				}
-
-				g.hitBrick(br, damage)
 			}
 		}
 
@@ -268,6 +326,7 @@ func (g *Game) handlePlay(dt float32) {
 	hadDestroyed := g.updateDestroyedBricks(dt)
 	if hadDestroyed && g.noBricksLeft() {
 		g.setState(StateChangeLevel)
+		PlayMultiSound(g.nextLevelSound)
 	}
 
 	g.updateCombo(dt)
@@ -296,6 +355,45 @@ func (g *Game) handlePlay(dt float32) {
 	}
 
 	g.updateActiveBonuses(dt)
+
+	for i := len(g.bullets) - 1; i >= 0; i-- {
+		bullet := g.bullets[i]
+
+		bullet.Update(dt)
+
+		if bullet.Pos.Y < -10 {
+			g.bullets = slices.Delete(g.bullets, i, i+1)
+			continue
+		}
+
+		for _, br := range g.bricks {
+			if br.HP <= 0 {
+				continue
+			}
+
+			if rl.CheckCollisionCircleRec(bullet.Pos, bullet.Radius, br.Rect()) {
+				g.hitBrick(br, 1, true, false)
+				g.bullets = slices.Delete(g.bullets, i, i+1)
+				break
+			}
+		}
+	}
+
+	if g.isBonusActive(BonusPlatformGun) && rl.IsKeyPressed(rl.KeySpace) {
+		if g.gunDelayTimer.IsFinished() {
+			for _, spawnPt := range g.platform.GetBulletSpawnPoints() {
+				g.bullets = append(g.bullets, &Bullet{
+					Pos:    spawnPt,
+					Color:  randElement(colorsFire),
+					Radius: 4,
+				})
+			}
+
+			PlayMultiSound(g.gunShotSound)
+
+			g.gunDelayTimer.Restart()
+		}
+	}
 
 	// update anims and timers
 	for _, anim := range g.tempMessageAnimations {
@@ -338,6 +436,10 @@ func (g *Game) handlePlay(dt float32) {
 	g.ballParticleAnimations = slices.DeleteFunc(g.ballParticleAnimations, func(anim *BallParticleAnimation) bool {
 		return anim.IsFinished()
 	})
+
+	if g.gunDelayTimer != nil {
+		g.gunDelayTimer.UpdateSec(dt)
+	}
 }
 
 func (g *Game) handlePause(dt float32) {
@@ -384,19 +486,26 @@ func (g *Game) handleChangeLevel(dt float32) {
 			g.setState(StatePlay)
 		}
 	}
-
 }
 
-func (g *Game) startBallPos() rl.Vector2 {
-	const ballBottomMargin = -1
-	return rl.NewVector2(g.platform.Pos.X+g.platform.Size.X/2, g.platform.Pos.Y-g.ball.Radius-ballBottomMargin)
+func (g *Game) resetBallPosition() {
+	g.onPlatform = true
+	g.ballRelativePos = rl.NewVector2(g.platform.Size.X/2, -g.ball.Radius-ballBottomMargin)
 }
 
 func (g *Game) setState(state State) {
 	g.state = state
 }
 
-func (g *Game) hitBrick(br *Brick, damage int) {
+func (g *Game) hitBrick(br *Brick, damage int, byCollision bool, byFireball bool) {
+	if byCollision {
+		if byFireball {
+			PlayMultiSound(g.knockFireball)
+		} else {
+			PlayMultiSound(g.knockBrickSound)
+		}
+	}
+
 	if br.Type == BUnbreakable && damage < br.HP {
 		return
 	}
@@ -423,6 +532,7 @@ func (g *Game) updateDestroyedBricks(dt float32) bool {
 
 		if br.Type == BBomb {
 			g.explosionAnimations = append(g.explosionAnimations, NewExplosionAnimation(br.Center(), br.Size, 3, 3, 1.5))
+			PlayMultiSound(g.explosionSound)
 			continue
 		}
 
@@ -490,7 +600,7 @@ func (g *Game) explosion(center rl.Vector2, size rl.Vector2) {
 		}
 
 		if rl.CheckCollisionRecs(expRect, br.Rect()) {
-			g.hitBrick(br, 20)
+			g.hitBrick(br, 20, false, false)
 		}
 	}
 }
@@ -524,15 +634,29 @@ func (g *Game) isBonusActive(t BonusType) bool {
 
 func (g *Game) applyBonus(bonus *Bonus) {
 	g.setCenterMessageTemp(bonus.Name, bonus.BorderColor(), 3)
+	PlayMultiSound(g.applyBonusSound)
+
+	if bonus.Type == BonusHpPlus {
+		g.hp++
+		return
+	}
+
+	if bonus.Type == BonusHpMinus {
+		g.hp--
+		return
+	}
+
+	isNew := g.addOrRestartBonus(bonus)
+	if !isNew {
+		return
+	}
 
 	switch bonus.Type {
-	case BonusHpPlus:
-		g.hp++
-	case BonusHpMinus:
-		g.hp--
+	case BonusBallBig:
+		g.ball.Radius += 3
+	case BonusBallSmall:
+		g.ball.Radius -= 3
 	case BonusBallFire:
-		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
-
 		const (
 			spawnPeriod   = 1.0 / 60 * 3
 			particleCount = 5
@@ -556,23 +680,23 @@ func (g *Game) applyBonus(bonus *Bonus) {
 				})
 			}
 		})
-	case BonusBallSmall:
-		if g.ball.Radius < 5 {
-			return
-		}
-
-		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
-		g.ball.Radius -= 2
-	case BonusBallBig:
-		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
-		g.ball.Radius += 2
-	default:
-		if bonus.DurationSec <= 0 {
-			return
-		}
-
-		g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
+	case BonusPlatformFast:
+		g.platform.Velocity.X += 100
+	case BonusPlatformSlow:
+		g.platform.Velocity.X -= 100
 	}
+}
+
+func (g *Game) addOrRestartBonus(bonus *Bonus) (isNew bool) {
+	for _, bView := range g.activeBonuses {
+		if bView.Bonus.Type == bonus.Type {
+			bView.Timer.Restart()
+			return false
+		}
+	}
+
+	g.activeBonuses = append(g.activeBonuses, NewBonusView(bonus))
+	return true
 }
 
 func (g *Game) updateActiveBonuses(dt float32) {
@@ -581,14 +705,18 @@ func (g *Game) updateActiveBonuses(dt float32) {
 
 		if bView.Timer.IsFinished() {
 			switch bView.Bonus.Type {
+			case BonusBallBig:
+				g.ball.Radius -= 3
+			case BonusBallSmall:
+				g.ball.Radius += 3
 			case BonusBallFire:
 				g.ball.BorderColor = rl.Black
 				g.ballColorTimer = nil
 				g.ballParticleTimer = nil
-			case BonusBallSmall:
-				g.ball.Radius += 2
-			case BonusBallBig:
-				g.ball.Radius -= 2
+			case BonusPlatformFast:
+				g.platform.Velocity.X -= 100
+			case BonusPlatformSlow:
+				g.platform.Velocity.X += 100
 			}
 		}
 	}

@@ -60,8 +60,8 @@ func InitBonuses() {
 		BonusBallFire:     {Type: BonusBallFire, Size: sizeVec, Texture: bonusBallFireTexture, Name: "fireball", IsPositive: true, DurationSec: 10},
 		BonusBallMagnet:   {Type: BonusBallMagnet, Size: sizeVec, Texture: bonusBallMagnetTexture, Name: "platform magnet", IsPositive: true, DurationSec: 10},
 		BonusBallShield:   {Type: BonusBallShield, Size: sizeVec, Texture: bonusBallShieldTexture, Name: "shield", IsPositive: true, DurationSec: 20},
-		BonusPlatformFast: {Type: BonusPlatformFast, Size: sizeVec, Texture: bonusPlatformFastTexture, Name: "ball +speed", IsPositive: true, DurationSec: 20},
-		BonusPlatformSlow: {Type: BonusPlatformSlow, Size: sizeVec, Texture: bonusPlatformSlowTexture, Name: "ball -speed", IsPositive: false, DurationSec: 20},
+		BonusPlatformFast: {Type: BonusPlatformFast, Size: sizeVec, Texture: bonusPlatformFastTexture, Name: "platform +speed", IsPositive: true, DurationSec: 20},
+		BonusPlatformSlow: {Type: BonusPlatformSlow, Size: sizeVec, Texture: bonusPlatformSlowTexture, Name: "platform -speed", IsPositive: false, DurationSec: 20},
 		BonusPlatformGun:  {Type: BonusPlatformGun, Size: sizeVec, Texture: bonusPlatformGunTexture, Name: "platform gun", IsPositive: true, DurationSec: 10},
 	}
 }

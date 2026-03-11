@@ -44,6 +44,9 @@ func main() {
 	rl.InitWindow(screenWidth, screenHeight, "Arkanoid")
 	defer rl.CloseWindow()
 
+	rl.InitAudioDevice()
+	defer rl.CloseAudioDevice()
+
 	rl.SetTargetFPS(60)
 	rl.SetExitKey(exitKey)
 
