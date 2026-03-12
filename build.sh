@@ -33,7 +33,7 @@ cp $WASM_LIB_DIR/index/index.js       $OUT_DIR/
 cp $WASM_LIB_DIR/index/wasm_exec.js   $OUT_DIR/
 
 echo "compile..."
-GOOS=js GOARCH=wasm go build -o $OUT_DIR/main.wasm $MAIN_GO_FILE
+GOOS=js GOARCH=wasm go build -o $OUT_DIR/main.wasm .
 
 rm go.mod
 mv temp_go.mod go.mod
