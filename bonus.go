@@ -22,13 +22,14 @@ const (
 )
 
 type Bonus struct {
-	Pos         rl.Vector2
-	Size        rl.Vector2
-	Type        BonusType
-	Texture     rl.Texture2D
-	Name        string
-	IsPositive  bool
-	DurationSec float32
+	Pos          rl.Vector2
+	Size         rl.Vector2
+	Type         BonusType
+	Texture      rl.Texture2D
+	TextureScale float32 // todo: refactor
+	Name         string
+	IsPositive   bool
+	DurationSec  float32
 }
 
 var typeToBonus map[BonusType]Bonus
@@ -40,29 +41,30 @@ func InitBonuses() {
 	)
 
 	sizeVec := rl.NewVector2(bonusW, bonusH)
+	scale := float32(bonusW) / float32(256)
 
-	bonusHpPlusTexture := LoadTexture("bonus_hp_plus256.jpg", bonusW, bonusH)
-	bonusHpMinusTexture := LoadTexture("bonus_hp_minus256.jpg", bonusW, bonusH)
-	bonusBallBigTexture := LoadTexture("bonus_ball_big256.jpg", bonusW, bonusH)
-	bonusBallSmallTexture := LoadTexture("bonus_ball_small256.jpg", bonusW, bonusH)
-	bonusBallFireTexture := LoadTexture("bonus_ball_fire256.jpg", bonusW, bonusH)
-	bonusBallMagnetTexture := LoadTexture("bonus_ball_magnet256.jpg", bonusW, bonusH)
-	bonusBallShieldTexture := LoadTexture("bonus_ball_shield256.jpg", bonusW, bonusH)
-	bonusPlatformFastTexture := LoadTexture("bonus_pl_fast256.jpg", bonusW, bonusH)
-	bonusPlatformSlowTexture := LoadTexture("bonus_pl_slow256.jpg", bonusW, bonusH)
-	bonusPlatformGunTexture := LoadTexture("bonus_pl_gun256.jpg", bonusW, bonusH)
+	bonusHpPlusTexture := LoadTexture("bonus_hp_plus256.jpg")
+	bonusHpMinusTexture := LoadTexture("bonus_hp_minus256.jpg")
+	bonusBallBigTexture := LoadTexture("bonus_ball_big256.jpg")
+	bonusBallSmallTexture := LoadTexture("bonus_ball_small256.jpg")
+	bonusBallFireTexture := LoadTexture("bonus_ball_fire256.jpg")
+	bonusBallMagnetTexture := LoadTexture("bonus_ball_magnet256.jpg")
+	bonusBallShieldTexture := LoadTexture("bonus_ball_shield256.jpg")
+	bonusPlatformFastTexture := LoadTexture("bonus_pl_fast256.jpg")
+	bonusPlatformSlowTexture := LoadTexture("bonus_pl_slow256.jpg")
+	bonusPlatformGunTexture := LoadTexture("bonus_pl_gun256.jpg")
 
 	typeToBonus = map[BonusType]Bonus{
-		BonusHpPlus:       {Type: BonusHpPlus, Size: sizeVec, Texture: bonusHpPlusTexture, Name: "+1 HP", IsPositive: true},
-		BonusHpMinus:      {Type: BonusHpMinus, Size: sizeVec, Texture: bonusHpMinusTexture, Name: "-1 HP", IsPositive: false},
-		BonusBallBig:      {Type: BonusBallBig, Size: sizeVec, Texture: bonusBallBigTexture, Name: "ball +size", IsPositive: true, DurationSec: 10},
-		BonusBallSmall:    {Type: BonusBallSmall, Size: sizeVec, Texture: bonusBallSmallTexture, Name: "ball -size", IsPositive: false, DurationSec: 10},
-		BonusBallFire:     {Type: BonusBallFire, Size: sizeVec, Texture: bonusBallFireTexture, Name: "fireball", IsPositive: true, DurationSec: 10},
-		BonusBallMagnet:   {Type: BonusBallMagnet, Size: sizeVec, Texture: bonusBallMagnetTexture, Name: "platform magnet", IsPositive: true, DurationSec: 10},
-		BonusBallShield:   {Type: BonusBallShield, Size: sizeVec, Texture: bonusBallShieldTexture, Name: "shield", IsPositive: true, DurationSec: 20},
-		BonusPlatformFast: {Type: BonusPlatformFast, Size: sizeVec, Texture: bonusPlatformFastTexture, Name: "platform +speed", IsPositive: true, DurationSec: 20},
-		BonusPlatformSlow: {Type: BonusPlatformSlow, Size: sizeVec, Texture: bonusPlatformSlowTexture, Name: "platform -speed", IsPositive: false, DurationSec: 20},
-		BonusPlatformGun:  {Type: BonusPlatformGun, Size: sizeVec, Texture: bonusPlatformGunTexture, Name: "platform gun", IsPositive: true, DurationSec: 10},
+		BonusHpPlus:       {Type: BonusHpPlus, Size: sizeVec, Texture: bonusHpPlusTexture, TextureScale: scale, Name: "+1 HP", IsPositive: true},
+		BonusHpMinus:      {Type: BonusHpMinus, Size: sizeVec, Texture: bonusHpMinusTexture, TextureScale: scale, Name: "-1 HP", IsPositive: false},
+		BonusBallBig:      {Type: BonusBallBig, Size: sizeVec, Texture: bonusBallBigTexture, TextureScale: scale, Name: "ball +size", IsPositive: true, DurationSec: 10},
+		BonusBallSmall:    {Type: BonusBallSmall, Size: sizeVec, Texture: bonusBallSmallTexture, TextureScale: scale, Name: "ball -size", IsPositive: false, DurationSec: 10},
+		BonusBallFire:     {Type: BonusBallFire, Size: sizeVec, Texture: bonusBallFireTexture, TextureScale: scale, Name: "fireball", IsPositive: true, DurationSec: 10},
+		BonusBallMagnet:   {Type: BonusBallMagnet, Size: sizeVec, Texture: bonusBallMagnetTexture, TextureScale: scale, Name: "platform magnet", IsPositive: true, DurationSec: 10},
+		BonusBallShield:   {Type: BonusBallShield, Size: sizeVec, Texture: bonusBallShieldTexture, TextureScale: scale, Name: "shield", IsPositive: true, DurationSec: 20},
+		BonusPlatformFast: {Type: BonusPlatformFast, Size: sizeVec, Texture: bonusPlatformFastTexture, TextureScale: scale, Name: "platform +speed", IsPositive: true, DurationSec: 20},
+		BonusPlatformSlow: {Type: BonusPlatformSlow, Size: sizeVec, Texture: bonusPlatformSlowTexture, TextureScale: scale, Name: "platform -speed", IsPositive: false, DurationSec: 20},
+		BonusPlatformGun:  {Type: BonusPlatformGun, Size: sizeVec, Texture: bonusPlatformGunTexture, TextureScale: scale, Name: "platform gun", IsPositive: true, DurationSec: 10},
 	}
 }
 
@@ -91,7 +93,9 @@ func (b *Bonus) Update(dt float32) {
 }
 
 func (b *Bonus) Draw() {
-	rl.DrawTextureV(b.Texture, b.Pos, rl.White)
+	//rl.DrawTextureV(b.Texture, b.Pos, rl.White)
+	rl.DrawTextureEx(b.Texture, b.Pos, 0, b.TextureScale, rl.White)
+
 	rl.DrawRectangleLinesEx(b.Rect(), 2, b.BorderColor())
 }
 
@@ -128,7 +132,9 @@ func (b *BonusView) Update(dt float32) {
 }
 
 func (b *BonusView) Draw() {
-	rl.DrawTextureV(b.Bonus.Texture, b.Pos, rl.White)
+	//rl.DrawTextureV(b.Bonus.Texture, b.Pos, rl.White)
+	rl.DrawTextureEx(b.Bonus.Texture, b.Pos, 0, b.Bonus.TextureScale, rl.White)
+
 	rl.DrawRectangleLinesEx(b.Rect(), 3, b.Bonus.BorderColor())
 
 	rl.DrawRectangleV(b.Pos, rl.NewVector2(b.Size.X*(1-b.Timer.Progress()), b.Size.Y), rl.ColorAlpha(b.Bonus.BorderColor(), 0.2))

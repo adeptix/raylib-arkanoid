@@ -12,17 +12,9 @@ const (
 	soundsPath   = assetsPath + "sounds/"
 )
 
-func LoadTexture(fileName string, newWidth, newHeight int32) rl.Texture2D {
-	fileName = texturesPath + fileName
+func LoadTexture(fileName string) rl.Texture2D {
+	texture := rl.LoadTexture(texturesPath + fileName)
 
-	img := rl.LoadImage(fileName)
-	defer rl.UnloadImage(img)
-
-	if newWidth > 0 && newHeight > 0 {
-		rl.ImageResize(img, newWidth, newHeight)
-	}
-
-	texture := rl.LoadTextureFromImage(img)
 	if texture.ID == 0 {
 		panic("LoadTexture failed, fileName: " + fileName)
 	}
