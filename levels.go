@@ -1,6 +1,8 @@
 package main
 
 import (
+	"math"
+
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
@@ -157,61 +159,61 @@ func (l *LevelTestBonuses) Bricks() []*Brick {
 
 // levels
 
-type LevelOne struct {
+type LevelQuickStart struct {
 }
 
-func (l *LevelOne) Name() string {
-	return "Chess"
+func (l *LevelQuickStart) Name() string {
+	return "Quick start"
 }
 
-func (l *LevelOne) Bricks() []*Brick {
+func (l *LevelQuickStart) Bricks() []*Brick {
 	const cols = 8
 
 	w := float32(screenWidth) / cols // 800 -> 8 * 100
 	h := w / 1.6 / 2
 
 	margin := CmdX(w)
-	newLine := CmdXY(-screenWidth, h)
+	newLine := CmdNewLine(h)
 
 	return BuildWithCommands(rl.NewVector2(w, h),
-		margin, BNormal3, margin, BNormal3, margin, BNormal3, margin, BNormal3, newLine,
-		BNormal3, margin, BNormal3, margin, BNormal3, margin, BNormal3, margin, newLine,
-		margin, BNormal3, margin, BNormal3, margin, BNormal3, margin, BNormal3, newLine,
-		BNormal3, margin, BNormal3, margin, BNormal3, margin, BNormal3, margin, newLine,
+		newLine,
+		margin, margin, margin, BMedium, BMedium, newLine,
+		BGlass, BNormal, BNormal2, BNormal3, BNormal3, BNormal2, BNormal, BGlass, newLine,
+		BGlass, BGlass, BGlass, BGlass, BGlass, BGlass, BGlass, BGlass, newLine,
 	)
 }
 
-type LevelTwo struct {
+type LevelBarricade struct {
 }
 
-func (l *LevelTwo) Name() string {
-	return "Steel and Bombs"
+func (l *LevelBarricade) Name() string {
+	return "Barricade"
 }
 
-func (l *LevelTwo) Bricks() []*Brick {
+func (l *LevelBarricade) Bricks() []*Brick {
 	const cols = 8
 
 	w := float32(screenWidth) / cols
 	h := w / 1.6 / 2
 
-	//margin := CmdX(w)
+	margin := CmdX(w)
 	newLine := CmdNewLine(h)
 
 	return BuildWithCommands(rl.NewVector2(w, h),
-		BNormal, BGlass, BNormal2, BGlass, BNormal3, BGlass, BNormal, BGlass, newLine,
-		BGlass, BNormal, BGlass, BNormal2, BGlass, BNormal3, BGlass, BNormal, newLine,
-		BNormal3, BGlass, BNormal, BGlass, BNormal2, BGlass, BNormal3, BGlass, newLine,
+		BNormal, BBomb, BNormal, margin, margin, BNormal, BBomb, BNormal, newLine,
+		BNormal3, BNormal, BNormal3, margin, margin, BNormal, BNormal3, BNormal, newLine,
+		BUnbreakable, BBomb, BUnbreakable, BUnbreakable, BUnbreakable, BUnbreakable, BBomb, BUnbreakable, newLine,
 	)
 }
 
-type LevelThree struct {
+type LevelChainReaction struct {
 }
 
-func (l *LevelThree) Name() string {
+func (l *LevelChainReaction) Name() string {
 	return "Chain reaction"
 }
 
-func (l *LevelThree) Bricks() []*Brick {
+func (l *LevelChainReaction) Bricks() []*Brick {
 	const cols = 8
 
 	w := float32(screenWidth) / cols
@@ -220,9 +222,157 @@ func (l *LevelThree) Bricks() []*Brick {
 	newLine := CmdNewLine(h)
 
 	return BuildWithCommands(rl.NewVector2(w, h),
-		BBomb, BNormal3, BBomb, BNormal3, BBomb, BNormal3, BBomb, BNormal3, newLine,
-		BNormal3, BBomb, BNormal3, BBomb, BNormal3, BBomb, BNormal3, BBomb, newLine,
+		BBomb, BNormal2, BBomb, BNormal2, BBomb, BNormal2, BBomb, BNormal2, newLine,
+		BNormal2, BBomb, BNormal2, BBomb, BNormal2, BBomb, BNormal2, BBomb, newLine,
 		BBomb, BNormal3, BBomb, BNormal3, BBomb, BNormal3, BBomb, BNormal3, newLine,
 		BNormal3, BBomb, BNormal3, BBomb, BNormal3, BBomb, BNormal3, BBomb, newLine,
 	)
+}
+
+type LevelTreasure struct {
+}
+
+func (l *LevelTreasure) Name() string {
+	return "Treasure"
+}
+
+func (l *LevelTreasure) Bricks() []*Brick {
+	const cols = 8
+
+	w := float32(screenWidth) / cols
+	h := w / 1.6 / 2
+
+	cubicW := h
+	cubicH := cubicW
+
+	halfW := w / 2
+
+	// square
+	bricks := BuildWithCommands(rl.NewVector2(w, h),
+		CmdX(5*w), BNormal, BNormal, BNormal,
+		CmdNewLine(h+w*2),
+		CmdX(5*w), BNormal, BNormal, BNormal,
+	)
+
+	// square walls
+	bricks = append(bricks, BuildWithCommands(rl.NewVector2(h, w),
+		CmdNewLine(h),
+		CmdX(5*w), BNormal, CmdX(3*w-2*h), BNormal, CmdNewLine(w),
+		CmdX(5*w), BNormal, CmdX(3*w-2*h), BNormal, CmdNewLine(w),
+	)...)
+
+	innerMargin := CmdX(w)
+	allBonus := AllBonusTypes()
+
+	bricks = append(bricks, BuildWithCommands(rl.NewVector2(halfW, h),
+		CmdNewLine(w),
+		CmdX(5*w), innerMargin, NewBrickEx(BBonus, halfW, h, allBonus), NewBrickEx(BBonus, halfW, h, allBonus), CmdNewLine(h),
+		CmdX(5*w), innerMargin, NewBrickEx(BBonus, halfW, h, allBonus), NewBrickEx(BBonus, halfW, h, allBonus), CmdNewLine(h),
+	)...)
+
+	const circleParts = 30
+	circleCenter := rl.Vector2{2 * w, topBarHeight + 2*w}
+	radius := 1.6 * w
+
+	for i := 0; i < circleParts; i++ {
+		ang := 2 * math.Pi / circleParts * float64(i)
+
+		b := NewBrickEx(BNormal2, cubicW, cubicH, nil)
+		b.Pos.X = circleCenter.X + float32(math.Cos(ang))*radius - cubicW/2
+		b.Pos.Y = circleCenter.Y + float32(math.Sin(ang))*radius - cubicH/2
+
+		bricks = append(bricks, b)
+	}
+
+	b := NewBrickEx(BBonus, w, h, []BonusType{BonusBallFire})
+	b.Pos.X = circleCenter.X - w/2
+	b.Pos.Y = circleCenter.Y - h
+	bricks = append(bricks, b)
+
+	b = NewBrickEx(BBonus, w, h, []BonusType{BonusBallFire})
+	b.Pos.X = circleCenter.X - w/2
+	b.Pos.Y = circleCenter.Y
+	bricks = append(bricks, b)
+
+	return bricks
+}
+
+type LevelShootingRange struct {
+}
+
+func (l *LevelShootingRange) Name() string {
+	return "Shoot!"
+}
+
+func (l *LevelShootingRange) Bricks() []*Brick {
+	const cols = 8
+
+	w := float32(screenWidth) / cols
+	h := w / 1.6 / 2
+
+	halfW := w / 2
+
+	bricks := BuildWithCommands(rl.NewVector2(halfW, halfW),
+		BNormal3, CmdX(14*halfW), BNormal2, CmdNewLine(halfW),
+		BNormal2, CmdX(14*halfW), BNormal3, CmdNewLine(halfW),
+		BNormal3, CmdX(14*halfW), BNormal2, CmdNewLine(halfW),
+		BNormal2, CmdX(14*halfW), BNormal3, CmdNewLine(halfW),
+	)
+
+	pos := rl.Vector2{halfW, topBarHeight}
+	colorFlipFlop := true
+
+	for i := 0; i < 7; i++ {
+		for j := 0; j < 14; j++ {
+			var b *Brick
+
+			if colorFlipFlop {
+				b = NewBrick(BNormal)
+			} else {
+				b = NewBrick(BNormal2)
+			}
+
+			switch {
+			case
+				i == 0 && j == 4,
+				i == 0 && j == 5,
+				i == 0 && j == 4+4,
+				i == 0 && j == 5+4,
+				i == 1 && j == 4,
+				i == 1 && j == 5,
+				i == 1 && j == 4+4,
+				i == 1 && j == 5+4:
+				b = NewBrick(BBomb)
+			case
+				i == 2 && j == 6,
+				i == 2 && j == 7,
+				i == 3 && j >= 5 && j <= 8,
+				i == 4 && j >= 5 && j <= 8,
+				i == 5 && j == 5,
+				i == 5 && j == 8:
+				b = NewBrick(BNormal3)
+			case
+				i == 6 && j == 1,
+				i == 6 && j == 2,
+				i == 6 && j == 11,
+				i == 6 && j == 12:
+				b = NewBrick(BBonus)
+				b.BonusTypes = []BonusType{BonusPlatformGun}
+			}
+
+			b.Size.X = halfW
+			b.Size.Y = h
+			b.Pos = pos
+			pos.X += b.Size.X
+			colorFlipFlop = !colorFlipFlop
+
+			bricks = append(bricks, b)
+		}
+
+		colorFlipFlop = !colorFlipFlop
+		pos.Y += h
+		pos.X = halfW
+	}
+
+	return bricks
 }

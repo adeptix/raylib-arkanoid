@@ -36,13 +36,17 @@ type MultiSound struct {
 	sounds       []rl.Sound
 }
 
-func LoadMultiSound(fileName string, maxSounds int) *MultiSound {
+func LoadMultiSound(fileName string, maxSounds int, volume ...float32) *MultiSound {
 	if maxSounds < 1 {
 		maxSounds = 1
 	}
 
 	sounds := make([]rl.Sound, 0, maxSounds)
 	sounds = append(sounds, rl.LoadSound(soundsPath+fileName))
+
+	if len(volume) > 0 {
+		rl.SetSoundVolume(sounds[0], volume[0])
+	}
 
 	for range maxSounds - 1 {
 		sounds = append(sounds, rl.LoadSoundAlias(sounds[0]))

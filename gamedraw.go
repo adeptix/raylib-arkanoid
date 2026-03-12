@@ -89,7 +89,7 @@ func (g *Game) drawTopBar() {
 	rl.DrawText(levelText, int32(leftTextX), int32(leftTextY), levelFontSize, rl.Black)
 
 	leftTextY += levelFontSize + leftTextMargin
-	rl.DrawText(fmt.Sprintf("Score (x%d) %d", g.comboMultiplier, g.score), int32(leftTextX), int32(leftTextY), levelFontSize, rl.Black)
+	rl.DrawText(fmt.Sprintf("Score (x%d) %d", g.comboMultiplier, g.scoreOnDisplay), int32(leftTextX), int32(leftTextY), levelFontSize, rl.Black)
 
 	// right text
 	const (

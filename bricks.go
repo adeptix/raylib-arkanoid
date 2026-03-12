@@ -59,6 +59,14 @@ func NewBrick(t BrickType) *Brick {
 	return b
 }
 
+func NewBrickEx(t BrickType, w, h float32, bonusTypes []BonusType) *Brick {
+	b := NewBrick(t)
+	b.Size = rl.NewVector2(w, h)
+	b.BonusTypes = bonusTypes
+
+	return b
+}
+
 func (b *Brick) Update(dt float32) {
 	if b.Timer != nil {
 		b.Timer.UpdateSec(dt)

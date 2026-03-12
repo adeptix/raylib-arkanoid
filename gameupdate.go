@@ -8,10 +8,6 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
-// todo:
-// - levels
-// - web version
-
 type State int
 
 const (
@@ -30,6 +26,7 @@ type Game struct {
 	levels          []Level
 	hp              int
 	score           int
+	scoreOnDisplay  int
 	comboMultiplier int
 	currentCombo    int
 	ball            *Ball
@@ -79,9 +76,11 @@ func NewGame() *Game {
 		gunDelayTimer: NewTimer(0.5),
 
 		levels: []Level{
-			&LevelTest{},
-			&LevelThree{},
-			&LevelTestBonuses{},
+			&LevelQuickStart{},
+			&LevelBarricade{},
+			&LevelChainReaction{},
+			&LevelTreasure{},
+			&LevelShootingRange{},
 		},
 	}
 
@@ -102,7 +101,7 @@ func (g *Game) LoadSounds() {
 	g.gameOverSound = LoadMultiSound("game_over.mp3", 1)
 	g.nextLevelSound = LoadMultiSound("next_level.mp3", 1)
 	g.applyBonusSound = LoadMultiSound("apply_bonus.mp3", 1)
-	g.explosionSound = LoadMultiSound("explosion.mp3", 3)
+	g.explosionSound = LoadMultiSound("explosion.mp3", 3, 0.5)
 	g.knockFireball = LoadMultiSound("knock_fireball.mp3", 3)
 }
 
@@ -151,6 +150,7 @@ func (g *Game) ChangeLevel(levelIdx int, resetHPAndScore bool) {
 	if resetHPAndScore {
 		g.hp = 3
 		g.score = 0
+		g.scoreOnDisplay = 0
 	}
 }
 
@@ -330,6 +330,7 @@ func (g *Game) handlePlay(dt float32) {
 	}
 
 	g.updateCombo(dt)
+	g.updateScoreOnDisplay(dt)
 
 	for _, br := range g.bricks {
 		if br.HP > 0 {
@@ -458,6 +459,8 @@ func (g *Game) handleWin(dt float32) {
 		g.ChangeLevel(0, true)
 		g.setState(StatePlay)
 	}
+
+	g.updateScoreOnDisplay(dt)
 }
 
 func (g *Game) handleGameOver(dt float32) {
@@ -465,6 +468,8 @@ func (g *Game) handleGameOver(dt float32) {
 		g.ChangeLevel(0, true)
 		g.setState(StatePlay)
 	}
+
+	g.updateScoreOnDisplay(dt)
 }
 
 func (g *Game) handleChangeLevel(dt float32) {
@@ -486,6 +491,8 @@ func (g *Game) handleChangeLevel(dt float32) {
 			g.setState(StatePlay)
 		}
 	}
+
+	g.updateScoreOnDisplay(dt)
 }
 
 func (g *Game) resetBallPosition() {
@@ -579,6 +586,17 @@ func (g *Game) updateCombo(dt float32) {
 	if g.comboTimer != nil {
 		g.comboTimer.UpdateSec(dt)
 	}
+}
+
+func (g *Game) updateScoreOnDisplay(dt float32) {
+	const minStep = 2
+
+	diff := g.score - g.scoreOnDisplay
+	if diff <= 0 {
+		return
+	}
+
+	g.scoreOnDisplay += min(diff, minStep*(diff/50+1))
 }
 
 func (g *Game) noBricksLeft() bool {
