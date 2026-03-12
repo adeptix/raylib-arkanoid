@@ -13,14 +13,16 @@ fi
 
 if [ ! -d $WASM_LIB_DIR ]; then
     echo "clone go wasm lib..."
-    git clone https://github.com/BrownNPC/Raylib-Go-Wasm.git
+    git clone https://github.com/BrownNPC/Raylib-Go-Wasm.git $WASM_LIB_DIR
+    cd $WASM_LIB_DIR
+    git checkout 27bc0271203c5039bbae9789b89d136c875b0976
+    cd ..
 fi
 
 cp go.mod temp_go.mod
 echo "replace github.com/gen2brain/raylib-go/raylib => ./$WASM_LIB_DIR/raylib" >> go.mod
-echo "require github.com/BrownNPC/wasm-ffi-go v1.2.0 // indirect" >> go.mod
 
-go mod download
+go mod tidy
 
 mkdir -p $OUT_DIR/rl
 
